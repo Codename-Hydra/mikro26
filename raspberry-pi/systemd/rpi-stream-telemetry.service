@@ -1,0 +1,17 @@
+[Unit]
+Description=Raspberry Pi Live Stream Telemetry Writer (tmpfs)
+After=rpi-pir-monitor.service
+Wants=rpi-pir-monitor.service
+Before=rpi-rtmp-stream.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/rpi-stream-telemetry.py --output /run/rpi-stream/telemetry.txt --interval 1.0
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

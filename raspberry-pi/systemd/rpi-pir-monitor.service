@@ -1,0 +1,15 @@
+[Unit]
+Description=Raspberry Pi PIR Motion Sensor Monitor (GPIO17)
+Before=rpi-stream-telemetry.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/rpi-pir-monitor.py
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

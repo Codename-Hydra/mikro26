@@ -1,0 +1,10 @@
+/var/log/rpi-interruption.log /var/log/rpi-health.log /var/log/rpi-pir-events.log {
+    weekly
+    maxsize 10M
+    rotate 8
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

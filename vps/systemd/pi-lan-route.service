@@ -1,0 +1,12 @@
+[Unit]
+Description=Ensure persistent ZeroTier route to Raspberry Pi LAN (192.168.1.0/24)
+After=network-online.target zerotier-one.service
+Wants=zerotier-one.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ensure-pi-lan-route.sh
+
+[Install]
+WantedBy=multi-user.target

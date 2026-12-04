@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic CCTV Backblaze B2 upload sweep and 3-day retention cleanup
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Unit=cctv-prune.service
+
+[Install]
+WantedBy=timers.target

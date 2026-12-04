@@ -1,0 +1,47 @@
+logLevel: warn
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 512
+
+api: false
+metrics: false
+pprof: false
+playback: false
+
+rtsp: false
+webrtc: false
+srt: false
+
+rtmp: true
+rtmpEncryption: "no"
+rtmpAddress: :1935
+
+hls: true
+hlsAddress: 127.0.0.1:8888
+hlsEncryption: false
+hlsAllowOrigins: ["*"]
+hlsAlwaysRemux: true
+hlsVariant: fmp4
+hlsSegmentCount: 5
+hlsSegmentDuration: 1s
+hlsSegmentMaxSize: 50M
+
+pathDefaults:
+  source: publisher
+  overridePublisher: true
+  record: false
+
+paths:
+  cctv:
+    source: publisher
+    overridePublisher: true
+    record: true
+    recordPath: /var/lib/cctv-recordings/%path/%Y-%m-%d_%H-%M-%S_%z
+    recordFormat: fmp4
+    recordPartDuration: 1s
+    recordMaxPartSize: 50M
+    recordSegmentDuration: 5m
+    recordDeleteAfter: 12h
+    runOnRecordSegmentComplete: /usr/local/sbin/cctv-s3.py upload

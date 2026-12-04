@@ -1,0 +1,13 @@
+[Unit]
+Description=Raspberry Pi Boot & Unclean Shutdown Forensic Logger
+After=local-fs.target systemd-journald.service rsyslog.service
+Wants=systemd-journald.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/rpi-interruption-logger.py --boot
+ExecStop=/usr/local/sbin/rpi-interruption-logger.py --shutdown
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Raspberry Pi Continuous Power, Thermal, Kernel & ZeroTier Interruption Monitor
+After=network-online.target zerotier-one.service rpi-boot-forensics.service
+Wants=network-online.target zerotier-one.service rpi-boot-forensics.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/rpi-interruption-logger.py --daemon
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

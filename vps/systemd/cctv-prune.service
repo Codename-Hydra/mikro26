@@ -1,0 +1,9 @@
+[Unit]
+Description=Upload completed CCTV segments to B2 and enforce 3-day retention
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/cctv-s3.py prune
+StandardOutput=journal
+StandardError=journal

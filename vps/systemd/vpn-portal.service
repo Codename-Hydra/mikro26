@@ -1,0 +1,19 @@
+[Unit]
+Description=Institutional VPN Web Portal (Next.js)
+After=network-online.target postgresql.service openvpn-server@server.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=vpnportal
+Group=vpnportal
+WorkingDirectory=/opt/vpn-portal
+EnvironmentFile=/opt/vpn-portal/.env
+ExecStart=/usr/bin/node /opt/vpn-portal/node_modules/.bin/next start -H 127.0.0.1 -p 3001
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

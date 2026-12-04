@@ -1,0 +1,20 @@
+[Unit]
+Description=Raspberry Pi Webcam RTMP Stream to VPS (FFmpeg)
+After=network-online.target sound.target time-sync.target zerotier-one.service rpi-stream-telemetry.service
+Wants=network-online.target zerotier-one.service rpi-stream-telemetry.service
+Requires=rpi-stream-telemetry.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=gabrielseto
+SupplementaryGroups=video audio
+ExecStart=/usr/local/sbin/rpi-rtmp-stream.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
