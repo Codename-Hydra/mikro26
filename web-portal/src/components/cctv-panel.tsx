@@ -52,6 +52,7 @@ export function CctvPanel() {
   const [data, setData] = useState<CctvApiResponse | null>(null);
   const [dateFilter, setDateFilter] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [archiveState, setArchiveState] = useState<"idle" | "loading" | "ready" | "error">("idle");
 
   const [streamError, setStreamError] = useState<string | null>(null);
   const [streamReloadKey, setStreamReloadKey] = useState(0);
@@ -576,17 +577,34 @@ export function CctvPanel() {
               <div className="lg:col-span-3 space-y-3">
                 {selectedRec ? (
                   <>
-                    <div className="overflow-hidden rounded-lg border border-kumo-hairline bg-black aspect-video flex items-center justify-center">
+                    <div className="relative overflow-hidden rounded-lg border border-kumo-hairline bg-black aspect-video flex items-center justify-center">
                       <video
                         key={selectedRec.key}
                         controls
+                        autoPlay
                         preload="metadata"
                         playsInline
                         src={`/api/admin/cctv/recordings/stream?key=${encodeURIComponent(
                           selectedRec.key
                         )}`}
+                        onLoadStart={() => setArchiveState("loading")}
+                        onWaiting={() => setArchiveState("loading")}
+                        onCanPlay={() => setArchiveState("ready")}
+                        onLoadedMetadata={() => setArchiveState("ready")}
+                        onPlaying={() => setArchiveState("ready")}
+                        onError={() => setArchiveState("error")}
                         className="h-full w-full object-contain"
                       />
+                      {archiveState === "loading" && (
+                        <div className="pointer-events-none absolute top-2.5 right-2.5 rounded bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white">
+                          Buffering clip...
+                        </div>
+                      )}
+                      {archiveState === "error" && (
+                        <div className="pointer-events-none absolute top-2.5 right-2.5 rounded bg-red-950/90 px-2.5 py-1 text-[11px] font-medium text-red-200">
+                          Failed to load clip
+                        </div>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-kumo-subtle">
                       <div>

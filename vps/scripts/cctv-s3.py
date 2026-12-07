@@ -7,6 +7,8 @@ import fcntl
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -47,6 +49,48 @@ def make_s3(cfg, fast=False):
     )
 
 
+def remux_faststart(local_path):
+    """Stream-copy fragmented MP4 to standard faststart MP4 for instant range seeking."""
+    ffmpeg = shutil.which("ffmpeg") or ("/usr/bin/ffmpeg" if os.path.isfile("/usr/bin/ffmpeg") else None)
+    if not ffmpeg:
+        return local_path
+    # Use a .part suffix so sweep_finished_local never treats it as a segment.
+    tmp_path = f"{local_path}.faststart.part"
+    try:
+        proc = subprocess.run(
+            [
+                ffmpeg,
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                local_path,
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                "-f",
+                "mp4",
+                tmp_path,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+        )
+        if proc.returncode == 0 and os.path.isfile(tmp_path) and os.path.getsize(tmp_path) >= 65536:
+            os.replace(tmp_path, local_path)
+    except Exception:
+        pass
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+    return local_path
+
+
 def upload_one(s3, bucket, local_path):
     if not os.path.isfile(local_path):
         return None
@@ -57,6 +101,8 @@ def upload_one(s3, bucket, local_path):
         except OSError:
             pass
         return None
+    remux_faststart(local_path)
+    size = os.path.getsize(local_path)
     base = os.path.basename(local_path)
     date_prefix = base[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", base) else datetime.now(timezone.utc).strftime("%Y-%m-%d")
     key = f"recordings/{date_prefix}/{base}"

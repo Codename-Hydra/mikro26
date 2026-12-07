@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  PanResponder,
   Pressable,
   StyleSheet,
   Switch,
@@ -141,6 +142,18 @@ interface ArchivePlayerViewProps {
 
 const SPEED_OPTIONS = [1, 1.5, 2];
 
+function formatClock(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const whole = Math.floor(sec);
+  const hrs = Math.floor(whole / 3600);
+  const mins = Math.floor((whole % 3600) / 60);
+  const secs = whole % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
 export function ArchivePlayerView({
   session,
   clips,
@@ -158,22 +171,33 @@ export function ArchivePlayerView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [speed, setSpeed] = useState<number>(1);
   const [autoSkipNote, setAutoSkipNote] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [positionSec, setPositionSec] = useState<number>(0);
+  const [bufferedSec, setBufferedSec] = useState<number>(0);
+  const [durationSec, setDurationSec] = useState<number>(0);
+  const [scrubSec, setScrubSec] = useState<number | null>(null);
 
   const pendingSeekRef = useRef<number>(initialSeekSec);
   const activeIndexRef = useRef(activeIndex);
   const clipsLenRef = useRef(clips.length);
   const continuousRef = useRef(continuousPlay);
   const consecutiveErrRef = useRef(0);
+  const durationRef = useRef(0);
+  const scrubSecRef = useRef<number | null>(null);
+  const trackWidthRef = useRef<number>(1);
+  const grantLocXRef = useRef<number>(0);
 
   activeIndexRef.current = activeIndex;
   clipsLenRef.current = clips.length;
   continuousRef.current = continuousPlay;
+  durationRef.current = durationSec;
 
   const initialSource: VideoSource = activeClip
     ? buildRecordingSource(session, activeClip.key)
     : null;
 
   const player = useVideoPlayer(initialSource, (p) => {
+    p.timeUpdateEventInterval = 0.5;
     p.playbackRate = speed;
     if (activeClip) {
       p.play();
@@ -192,6 +216,11 @@ export function ArchivePlayerView({
     if (!activeClip) return;
     setErrorMsg(null);
     setAutoSkipNote(null);
+    setPositionSec(0);
+    setBufferedSec(0);
+    setDurationSec(0);
+    setScrubSec(null);
+    scrubSecRef.current = null;
     const src = buildRecordingSource(session, activeClip.key);
     let cancelled = false;
 
@@ -199,6 +228,7 @@ export function ArchivePlayerView({
       .replaceAsync(src)
       .then(() => {
         if (cancelled) return;
+        player.timeUpdateEventInterval = 0.5;
         player.playbackRate = speed;
         player.play();
       })
@@ -218,11 +248,16 @@ export function ArchivePlayerView({
       if (ev.status === "readyToPlay") {
         consecutiveErrRef.current = 0;
         setErrorMsg(null);
+        if (Number.isFinite(player.duration) && player.duration > 0) {
+          setDurationSec(player.duration);
+        }
         if (pendingSeekRef.current > 0.5) {
           const target = pendingSeekRef.current;
           pendingSeekRef.current = 0;
           const maxSeek = player.duration > 1 ? Math.max(0, player.duration - 0.5) : target;
-          player.currentTime = Math.min(target, maxSeek);
+          const clamped = Math.min(target, maxSeek);
+          player.currentTime = clamped;
+          setPositionSec(clamped);
         }
         player.play();
       } else if (ev.status === "error") {
@@ -242,6 +277,28 @@ export function ArchivePlayerView({
       }
     });
 
+    const sourceLoadSub = player.addListener("sourceLoad", () => {
+      if (Number.isFinite(player.duration) && player.duration > 0) {
+        setDurationSec(player.duration);
+      }
+    });
+
+    const playingSub = player.addListener("playingChange", (ev) => {
+      setIsPlaying(ev.isPlaying);
+    });
+
+    const timeSub = player.addListener("timeUpdate", (ev) => {
+      if (scrubSecRef.current === null && Number.isFinite(ev.currentTime)) {
+        setPositionSec(Math.max(0, ev.currentTime));
+      }
+      if (Number.isFinite(ev.bufferedPosition)) {
+        setBufferedSec(Math.max(0, ev.bufferedPosition));
+      }
+      if (Number.isFinite(player.duration) && player.duration > 0) {
+        setDurationSec(player.duration);
+      }
+    });
+
     const endSub = player.addListener("playToEnd", () => {
       if (continuousRef.current && activeIndexRef.current + 1 < clipsLenRef.current) {
         onSelectIndex(activeIndexRef.current + 1, 0);
@@ -250,9 +307,66 @@ export function ArchivePlayerView({
 
     return () => {
       statusSub.remove();
+      sourceLoadSub.remove();
+      playingSub.remove();
+      timeSub.remove();
       endSub.remove();
     };
   }, [player, onSelectIndex]);
+
+  const seekToSec = (targetSec: number) => {
+    const dur = durationRef.current;
+    if (dur <= 0) return;
+    const clamped = Math.max(0, Math.min(dur - 0.25, targetSec));
+    player.currentTime = clamped;
+    setPositionSec(clamped);
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => durationRef.current > 0,
+      onMoveShouldSetPanResponder: () => durationRef.current > 0,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (evt) => {
+        const dur = durationRef.current;
+        if (dur <= 0) return;
+        const w = Math.max(1, trackWidthRef.current);
+        const locX = Math.max(0, Math.min(w, evt.nativeEvent.locationX));
+        grantLocXRef.current = locX;
+        const target = (locX / w) * dur;
+        scrubSecRef.current = target;
+        setScrubSec(target);
+      },
+      onPanResponderMove: (_evt, gestureState) => {
+        const dur = durationRef.current;
+        if (dur <= 0) return;
+        const w = Math.max(1, trackWidthRef.current);
+        const relX = Math.max(0, Math.min(w, grantLocXRef.current + gestureState.dx));
+        const target = (relX / w) * dur;
+        scrubSecRef.current = target;
+        setScrubSec(target);
+      },
+      onPanResponderRelease: () => {
+        const finalTarget = scrubSecRef.current;
+        scrubSecRef.current = null;
+        setScrubSec(null);
+        if (finalTarget !== null && durationRef.current > 0) {
+          const clamped = Math.max(0, Math.min(durationRef.current - 0.25, finalTarget));
+          player.currentTime = clamped;
+          setPositionSec(clamped);
+        }
+      },
+      onPanResponderTerminate: () => {
+        scrubSecRef.current = null;
+        setScrubSec(null);
+      },
+    })
+  ).current;
+
+  const canSeek = durationSec > 0;
+  const displayedPos = scrubSec ?? positionSec;
+  const progressPct = canSeek ? Math.max(0, Math.min(100, (displayedPos / durationSec) * 100)) : 0;
+  const bufferedPct = canSeek ? Math.max(0, Math.min(100, (bufferedSec / durationSec) * 100)) : 0;
 
   const hasPrev = activeIndex > 0;
   const hasNext = activeIndex >= 0 && activeIndex + 1 < clips.length;
@@ -315,9 +429,83 @@ export function ArchivePlayerView({
         )}
       </View>
 
-      {/* Continuous Clip Navigation + Speed Controls */}
+      {/* Always-visible Seek Slider + Transport + Continuous Clip Navigation */}
       {activeClip && (
         <View style={styles.archiveControls}>
+          <View style={styles.scrubRow}>
+            <Text style={styles.timeText}>{formatClock(displayedPos)}</Text>
+            <View
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                if (w > 0) trackWidthRef.current = w;
+              }}
+              pointerEvents="box-only"
+              style={styles.scrubTouchArea}
+              {...panResponder.panHandlers}
+            >
+              <View style={styles.scrubTrack}>
+                <View style={[styles.scrubBuffered, { width: `${bufferedPct}%` }]} />
+                <View
+                  style={[
+                    styles.scrubFill,
+                    { width: `${progressPct}%` },
+                    !canSeek && styles.scrubDisabledFill,
+                  ]}
+                />
+                {canSeek && (
+                  <View style={[styles.scrubThumb, { left: `${progressPct}%` }]} />
+                )}
+              </View>
+            </View>
+            <Text style={styles.timeText}>
+              {canSeek ? formatClock(durationSec) : "--:--"}
+            </Text>
+          </View>
+
+          {!canSeek && status === "readyToPlay" && (
+            <Text style={styles.legacyHint}>
+              Pre-faststart archive clip — seeking works on newly uploaded clips
+            </Text>
+          )}
+
+          <View style={styles.transportRow}>
+            <Pressable
+              disabled={!canSeek}
+              onPress={() => seekToSec((scrubSec ?? positionSec) - 10)}
+              style={[styles.seekChip, !canSeek && styles.disabledBtn]}
+            >
+              <Ionicons name="play-back" size={13} color="#e4e4e7" />
+              <Text style={styles.seekChipText}>-10s</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                if (isPlaying) {
+                  player.pause();
+                } else {
+                  player.play();
+                }
+              }}
+              style={styles.playPauseBtn}
+            >
+              <Ionicons
+                name={isPlaying ? "pause" : "play"}
+                size={15}
+                color="#09090b"
+              />
+              <Text style={styles.playPauseText}>{isPlaying ? "Pause" : "Play"}</Text>
+            </Pressable>
+
+            <Pressable
+              disabled={!canSeek}
+              onPress={() => seekToSec((scrubSec ?? positionSec) + 10)}
+              style={[styles.seekChip, !canSeek && styles.disabledBtn]}
+            >
+              <Text style={styles.seekChipText}>+10s</Text>
+              <Ionicons name="play-forward" size={13} color="#e4e4e7" />
+            </Pressable>
+          </View>
+
           <View style={styles.archiveMeta}>
             <Text style={styles.metaText} numberOfLines={1}>
               Clip {activeIndex + 1}/{clips.length} · {formatLocalDateTime(activeClip.startMs)} ·{" "}
@@ -539,5 +727,100 @@ const styles = StyleSheet.create({
   },
   speedTextActive: {
     color: "#38bdf8",
+  },
+  scrubRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  timeText: {
+    color: "#d4d4d8",
+    fontSize: 11,
+    fontVariant: ["tabular-nums"],
+    minWidth: 36,
+    textAlign: "center",
+  },
+  scrubTouchArea: {
+    flex: 1,
+    height: 28,
+    justifyContent: "center",
+  },
+  scrubTrack: {
+    height: 5,
+    borderRadius: 99,
+    backgroundColor: "#27272a",
+    position: "relative",
+    justifyContent: "center",
+  },
+  scrubBuffered: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 99,
+    backgroundColor: "#3f3f46",
+  },
+  scrubFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 99,
+    backgroundColor: "#38bdf8",
+  },
+  scrubDisabledFill: {
+    backgroundColor: "#52525b",
+  },
+  scrubThumb: {
+    position: "absolute",
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: "#38bdf8",
+    borderWidth: 2,
+    borderColor: "#f4f4f5",
+    marginLeft: -7,
+    top: -4.5,
+  },
+  legacyHint: {
+    color: "#a1a1aa",
+    fontSize: 10,
+    textAlign: "center",
+  },
+  transportRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  seekChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#09090b",
+    borderWidth: 1,
+    borderColor: "#27272a",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  seekChipText: {
+    color: "#e4e4e7",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  playPauseBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#38bdf8",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+  },
+  playPauseText: {
+    color: "#09090b",
+    fontSize: 12,
+    fontWeight: "800",
   },
 });
