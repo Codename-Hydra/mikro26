@@ -27,6 +27,14 @@ export interface VpnBridgeCodePayload {
   exp: number;
 }
 
+export interface MobileAuthCodePayload {
+  typ: "mobile_code";
+  jti: string;
+  uid: string;
+  nonce: string;
+  exp: number;
+}
+
 function signPayload(payload: object): string {
   const secret = getSessionSecret();
   const data = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -128,6 +136,33 @@ export function verifyVpnBridgeCodeToken(token: string): VpnBridgeCodePayload | 
     typeof payload.uid !== "string" ||
     typeof payload.cn !== "string" ||
     typeof payload.tunnelIp !== "string" ||
+    typeof payload.nonce !== "string"
+  ) {
+    return null;
+  }
+  return payload;
+}
+
+export function createMobileAuthCodeToken(
+  params: { jti: string; uid: string; nonce: string },
+  ttlMs = 60_000
+): string {
+  return signPayload({
+    typ: "mobile_code",
+    jti: params.jti,
+    uid: params.uid,
+    nonce: params.nonce,
+    exp: Date.now() + ttlMs,
+  } satisfies MobileAuthCodePayload);
+}
+
+export function verifyMobileAuthCodeToken(token: string): MobileAuthCodePayload | null {
+  const payload = verifySignedPayload<MobileAuthCodePayload>(token);
+  if (
+    !payload ||
+    payload.typ !== "mobile_code" ||
+    typeof payload.jti !== "string" ||
+    typeof payload.uid !== "string" ||
     typeof payload.nonce !== "string"
   ) {
     return null;

@@ -110,21 +110,14 @@ export async function ensureAdminPromotion(row: UserRow): Promise<UserRow> {
   return row;
 }
 
-export async function getCurrentUser(): Promise<AuthUser | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return null;
-
-  const payload = verifySessionToken(token);
-  if (!payload) return null;
-
+export async function findUserById(userId: string): Promise<AuthUser | null> {
   const res = await query<UserRow>(
     `SELECT id, firebase_uid, email, domain, full_name, photo_url, role, status,
             ban_reason, banned_at, authorized_at, created_at, last_login_at
      FROM users
      WHERE id = $1
      LIMIT 1`,
-    [payload.uid]
+    [userId]
   );
 
   const row = res.rows[0];
@@ -132,6 +125,26 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 
   const normalized = await ensureAdminPromotion(row);
   return mapUserRow(normalized);
+}
+
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  const hdrs = await headers();
+  const authHeader = hdrs.get("authorization");
+  let token: string | undefined;
+  if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+    token = authHeader.slice(7).trim();
+  }
+
+  if (!token) {
+    const cookieStore = await cookies();
+    token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  }
+  if (!token) return null;
+
+  const payload = verifySessionToken(token);
+  if (!payload) return null;
+
+  return findUserById(payload.uid);
 }
 
 export async function requireAuthenticatedUser(): Promise<

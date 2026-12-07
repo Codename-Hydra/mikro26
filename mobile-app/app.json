@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Mikro26 CCTV",
+    "slug": "mikro26-cctv",
+    "version": "1.0.0",
+    "orientation": "default",
+    "scheme": "mikro26cctv",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090b",
+    "android": {
+      "package": "dev.gabrielseto.mikro26cctv",
+      "usesCleartextTraffic": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#09090b"
+      }
+    },
+    "plugins": [
+      "expo-video",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-screen-orientation",
+      "@react-native-community/datetimepicker"
+    ]
+  }
+}

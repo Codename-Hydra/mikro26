@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getRequestIp, setSessionCookie } from "@/lib/auth";
+import { getRequestIp, isSuperAdmin, setSessionCookie } from "@/lib/auth";
+import { createSessionToken } from "@/lib/crypto";
 import {
   getVerifiedTunnelIpFromHeaders,
   isBridgeEligibleForRequest,
@@ -52,10 +53,13 @@ export async function POST(req: Request) {
       method: "direct_tun0",
     });
 
+    const includeToken =
+      req.headers.get("x-mobile-client") === "1" && isSuperAdmin(identity.user);
     const res = NextResponse.json({
       authenticated: true,
       method: "direct_tun0",
       user: identity.user,
+      ...(includeToken ? { token: createSessionToken(identity.user.id) } : {}),
     });
     setSessionCookie(res, req, identity.user.id);
     return res;

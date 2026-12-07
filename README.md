@@ -36,6 +36,7 @@ flowchart LR
 | [`docs/CCTV_AND_STORAGE.md`](docs/CCTV_AND_STORAGE.md) | Jetson Orin FFmpeg RTMP stream + OSD (and legacy Pi streamer), MediaMTX, Backblaze B2 S3 archival, Servo HTTP API + Patrol Mode, Superadmin web UI |
 | [`docs/INCIDENTS_AND_FIXES.md`](docs/INCIDENTS_AND_FIXES.md) | Root-cause analysis & fixes for Bad Gateway, browser freeze, CAT 6 1Gbps flap, ZeroTier asymmetric UDP loss, `/dev/video1` reconnect, Pi power loss, and Jetson stream freeze |
 | [`jetson/`](jetson/) | Jetson Orin Nano streaming script (`jetson-rtmp-stream.sh`) and `systemd --user` auto-start unit (`jetson-rtmp-stream.service`) |
+| [`mobile-app/`](mobile-app/) | Android React Native (Expo) app for CCTV live feed, continuous archive playback, date/time jump, and GPIO18 Left/Right/Patrol pan controls |
 | [`raspberry-pi/`](raspberry-pi/) | Production Python/Bash scripts (`/usr/local/sbin/*`), systemd units, `sysctl`, firewall (`rules.v4` incl. LAN `:1935` DNAT), `logrotate`, and `/boot/firmware/config.txt` |
 | [`vps/`](vps/) | Production VPS scripts (`cctv-s3.py`, `vpn-helper.sh`, routing scripts), systemd units/timers, `mediamtx.yml`, sanitized `nginx`/`openvpn`/`dnsmasq` configs, and `.env` templates |
 | [`web-portal/`](web-portal/) | Next.js 16 TypeScript web portal (`/opt/vpn-portal`) source code + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
