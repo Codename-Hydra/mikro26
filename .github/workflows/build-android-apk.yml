@@ -1,0 +1,86 @@
+name: Build Android CCTV APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (optional, skips release if empty)"
+        required: false
+        default: ""
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/build-android-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "mobile-app/package-lock.json"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK packages
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-37 build-tools;37.0.0 ndk;27.1.12297006"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('mobile-app/package-lock.json') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
+      - name: Install dependencies and type-check
+        working-directory: mobile-app
+        run: |
+          npm ci
+          npx tsc --noEmit
+
+      - name: Prebuild Android native project
+        working-directory: mobile-app
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build Android Release APK
+        working-directory: mobile-app/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          APK_SRC="mobile-app/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" "mikro26-cctv-android.apk"
+          sha256sum mikro26-cctv-android.apk > mikro26-cctv-android.apk.sha256
+          ls -lh mikro26-cctv-android.apk
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikro26-cctv-android-apk
+          path: |
+            mikro26-cctv-android.apk
+            mikro26-cctv-android.apk.sha256
+          retention-days: 30
