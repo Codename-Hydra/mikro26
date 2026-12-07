@@ -39,18 +39,7 @@ jobs:
           SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
           echo "Using sdkmanager: $SDK_BIN"
           yes | "$SDK_BIN" --licenses >/dev/null 2>&1 || true
-          installed=0
-          for ch in 0 1 2 3; do
-            if "$SDK_BIN" --channel="$ch" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"; then
-              installed=1
-              break
-            fi
-          done
-          if [ "$installed" != "1" ]; then
-            echo "Could not find platforms;android-37 on channels 0..3. Available platforms/build-tools:"
-            "$SDK_BIN" --list --channel=3 | grep -E "platforms;android-|build-tools;" | tail -n 30
-            exit 1
-          fi
+          "$SDK_BIN" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
 
       - name: Cache Gradle
         uses: actions/cache@v4
