@@ -36,6 +36,7 @@ release_user_pulse() {
 }
 
 VF_GRAPH="\
+setpts=PTS-STARTPTS,\
 format=yuv420p,\
 drawtext=fontfile=${FONT_FILE}:text='%{localtime\:%Y-%m-%d %T}':x=24:y=24:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=8,\
 drawtext=fontfile=${FONT_FILE}:text='RUANG KERJA HUMANOID':x=w-tw-24:y=h-th-24:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=8"
@@ -62,7 +63,7 @@ while (( STOP == 0 )); do
       -use_wallclock_as_timestamps 1 -f s16le -ar 48000 -ac 1 -i pipe:0 \
       -vf "$VF_GRAPH" \
       -map 0:v -map 1:a \
-      -af "aformat=channel_layouts=stereo,highpass=f=100,aresample=async=1000" \
+      -af "asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,highpass=f=100,aresample=async=1000" \
       -c:v libx264 -preset ultrafast -tune zerolatency -threads 4 \
       -b:v 2500k -maxrate 2500k -bufsize 5000k \
       -g 30 -keyint_min 30 -sc_threshold 0 \
