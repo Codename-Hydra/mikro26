@@ -26,8 +26,12 @@ function extractHlsSession(res: Response): string | null {
   return null;
 }
 
-async function refreshMtxSession(): Promise<{ sid: string | null; indexBody?: ArrayBuffer; indexRes?: Response }> {
-  const res = await fetch(`${MTX_HLS_BASE}/index.m3u8?cookieCheck=1`, {
+async function refreshMtxSession(
+  extraParams?: URLSearchParams
+): Promise<{ sid: string | null; status: number; indexBody?: ArrayBuffer; indexRes?: Response }> {
+  const params = new URLSearchParams(extraParams);
+  params.set("cookieCheck", "1");
+  const res = await fetch(`${MTX_HLS_BASE}/index.m3u8?${params.toString()}`, {
     headers: { Cookie: "cookieCheck=1" },
     redirect: "manual",
     cache: "no-store",
@@ -38,9 +42,9 @@ async function refreshMtxSession(): Promise<{ sid: string | null; indexBody?: Ar
   }
   if (res.status === 200) {
     const indexBody = await res.arrayBuffer();
-    return { sid: cachedHlsSession, indexBody, indexRes: res };
+    return { sid: cachedHlsSession, status: res.status, indexBody, indexRes: res };
   }
-  return { sid: cachedHlsSession };
+  return { sid: cachedHlsSession, status: res.status };
 }
 
 async function getHlsSession(): Promise<string | null> {
@@ -73,11 +77,15 @@ export async function GET(
   }
 
   const reqUrl = new URL(req.url);
-  const querySuffix = reqUrl.search ? reqUrl.search : "";
+  const upstreamParams = new URLSearchParams(reqUrl.searchParams);
+  // Strip client-only cache-busters (e.g. mobile ?_r=...) before forwarding to MediaMTX.
+  upstreamParams.delete("_r");
+  const upstreamQs = upstreamParams.toString();
+  const querySuffix = upstreamQs ? `?${upstreamQs}` : "";
 
   try {
-    if (asset === "index.m3u8" && !querySuffix) {
-      const { indexBody, indexRes } = await refreshMtxSession();
+    if (asset === "index.m3u8") {
+      const { status, indexBody, indexRes } = await refreshMtxSession(upstreamParams);
       if (indexBody && indexRes) {
         return new NextResponse(indexBody, {
           status: 200,
@@ -88,6 +96,10 @@ export async function GET(
           },
         });
       }
+      return NextResponse.json(
+        { error: "Live stream currently offline." },
+        { status: status === 404 ? 404 : 502 }
+      );
     }
 
     let sid = await getHlsSession();
