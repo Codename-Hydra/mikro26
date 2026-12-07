@@ -35,16 +35,21 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK packages & licenses
-        id: android_sdk
         run: |
           SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
           echo "Using sdkmanager: $SDK_BIN"
           yes | "$SDK_BIN" --licenses >/dev/null 2>&1 || true
-          if "$SDK_BIN" --channel=1 "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"; then
-            echo "compile_sdk=37" >> "$GITHUB_OUTPUT"
-          else
-            "$SDK_BIN" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
-            echo "compile_sdk=36" >> "$GITHUB_OUTPUT"
+          installed=0
+          for ch in 0 1 2 3; do
+            if "$SDK_BIN" --channel="$ch" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"; then
+              installed=1
+              break
+            fi
+          done
+          if [ "$installed" != "1" ]; then
+            echo "Could not find platforms;android-37 on channels 0..3. Available platforms/build-tools:"
+            "$SDK_BIN" --list --channel=3 | grep -E "platforms;android-|build-tools;" | tail -n 30
+            exit 1
           fi
 
       - name: Cache Gradle
@@ -65,11 +70,7 @@ jobs:
 
       - name: Prebuild Android native project
         working-directory: mobile-app
-        run: |
-          npx expo prebuild --platform android --no-install
-          if [ "${{ steps.android_sdk.outputs.compile_sdk }}" = "36" ]; then
-            sed -i '1i ext { compileSdkVersion = 36; buildToolsVersion = "36.0.0"; targetSdkVersion = 36 }' android/build.gradle
-          fi
+        run: npx expo prebuild --platform android --no-install
 
       - name: Build Android Release APK
         working-directory: mobile-app/android
