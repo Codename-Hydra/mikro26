@@ -1,6 +1,8 @@
 import type { CctvRecordingItem, ParsedRecording } from "../types";
 
 const CLIP_NAME_RE = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_Z\.mp4$/;
+const DEFAULT_SEGMENT_MS = 300_000;
+const MAX_CONTIGUOUS_GAP_MS = 305_000;
 
 export function parseClipStartMs(name: string, fallbackEndMs: number): number {
   const m = CLIP_NAME_RE.exec(name);
@@ -8,7 +10,7 @@ export function parseClipStartMs(name: string, fallbackEndMs: number): number {
     const [, y, mo, d, h, mi, s] = m;
     return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
   }
-  return Math.max(0, fallbackEndMs - 300_000);
+  return Math.max(0, fallbackEndMs - DEFAULT_SEGMENT_MS);
 }
 
 export function formatUtcDate(ms: number): string {
@@ -102,23 +104,36 @@ export function normalizeAndSortRecordings(
   lists: CctvRecordingItem[][],
   localDateFilter: Date | null
 ): ParsedRecording[] {
-  const byKey = new Map<string, ParsedRecording>();
+  const byKey = new Map<string, { item: CctvRecordingItem; startMs: number }>();
 
   for (const list of lists) {
     for (const item of list) {
       if (byKey.has(item.key)) continue;
       const startMs = parseClipStartMs(item.name, item.timestampMs);
-      const endMs = Math.max(startMs + 1000, item.timestampMs);
-      byKey.set(item.key, {
-        ...item,
-        startMs,
-        endMs,
-        durationEstimateSec: Math.max(1, (endMs - startMs) / 1000),
-      });
+      byKey.set(item.key, { item, startMs });
     }
   }
 
-  let items = Array.from(byKey.values());
+  const sortedRaw = Array.from(byKey.values()).sort((a, b) => a.startMs - b.startMs);
+
+  // Use segment duration / next clip start rather than B2 upload timestampMs,
+  // because queued B2 uploads lag behind actual recording end time.
+  let items: ParsedRecording[] = sortedRaw.map(({ item, startMs }, idx) => {
+    const nextStartMs =
+      idx + 1 < sortedRaw.length ? sortedRaw[idx + 1].startMs : Number.POSITIVE_INFINITY;
+    const maxWindowEnd = startMs + DEFAULT_SEGMENT_MS;
+    const contiguousNextEnd =
+      nextStartMs > startMs && nextStartMs - startMs <= MAX_CONTIGUOUS_GAP_MS
+        ? nextStartMs
+        : maxWindowEnd;
+    const endMs = Math.max(startMs + 1000, Math.min(contiguousNextEnd, item.timestampMs));
+    return {
+      ...item,
+      startMs,
+      endMs,
+      durationEstimateSec: Math.max(1, (endMs - startMs) / 1000),
+    };
+  });
 
   if (localDateFilter) {
     const dayStartMs = new Date(
@@ -142,7 +157,6 @@ export function normalizeAndSortRecordings(
     items = items.filter((clip) => clip.endMs >= dayStartMs && clip.startMs <= dayEndMs);
   }
 
-  items.sort((a, b) => a.startMs - b.startMs);
   return items;
 }
 

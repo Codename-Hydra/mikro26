@@ -364,6 +364,10 @@ export function ArchivePlayerView({
   ).current;
 
   const canSeek = durationSec > 0;
+  const displayedEndMs =
+    activeClip && canSeek
+      ? activeClip.startMs + Math.round(durationSec * 1000)
+      : activeClip?.endMs ?? 0;
   const displayedPos = scrubSec ?? positionSec;
   const progressPct = canSeek ? Math.max(0, Math.min(100, (displayedPos / durationSec) * 100)) : 0;
   const bufferedPct = canSeek ? Math.max(0, Math.min(100, (bufferedSec / durationSec) * 100)) : 0;
@@ -378,7 +382,7 @@ export function ArchivePlayerView({
           <Ionicons name="film-outline" size={16} color="#38bdf8" />
           <Text style={styles.stageTitle} numberOfLines={1}>
             {activeClip
-              ? `${formatLocalTime(activeClip.startMs)} → ${formatLocalTime(activeClip.endMs)}`
+              ? `${formatLocalTime(activeClip.startMs)} → ${formatLocalTime(displayedEndMs)}`
               : "No Archive Clip Selected"}
           </Text>
         </View>

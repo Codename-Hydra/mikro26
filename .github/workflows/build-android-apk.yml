@@ -6,7 +6,7 @@ on:
       tag:
         description: "Release tag"
         required: false
-        default: "v1.0.1"
+        default: "v1.0.2"
   push:
     branches:
       - main
@@ -90,7 +90,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.inputs.tag || 'v1.0.1' }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || 'v1.0.2' }}
         run: |
           NOTES="Mikro26 CCTV Android APK (built from \`${GITHUB_SHA}\`).\n\nFeatures:\n- Live HLS stream viewer (\`/api/admin/cctv/live/index.m3u8\`)\n- Continuous sequential playback across 5-minute Backblaze B2 MP4 clips\n- Date & 24h Time jump navigation with mid-clip seeking\n- Left / Center / Right & Patrol pan servo controls (\`GPIO18\`)"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then

@@ -2,14 +2,14 @@
   "expo": {
     "name": "Mikro26 CCTV",
     "slug": "mikro26-cctv",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "default",
     "scheme": "mikro26cctv",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#09090b",
     "android": {
       "package": "dev.gabrielseto.mikro26cctv",
-      "versionCode": 2,
+      "versionCode": 3,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#09090b"
