@@ -2,6 +2,11 @@ name: Build Android CCTV APK
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag"
+        required: false
+        default: "v1.0.0"
   push:
     branches:
       - main
@@ -81,3 +86,20 @@ jobs:
             mikro26-cctv-android.apk
             mikro26-cctv-android.apk.sha256
           retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || 'v1.0.0' }}
+        run: |
+          NOTES="Mikro26 CCTV Android APK (built from \`${GITHUB_SHA}\`).\n\nFeatures:\n- Live HLS stream viewer (\`/api/admin/cctv/live/index.m3u8\`)\n- Continuous sequential playback across 5-minute Backblaze B2 MP4 clips\n- Date & 24h Time jump navigation with mid-clip seeking\n- Left / Center / Right & Patrol pan servo controls (\`GPIO18\`)"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" mikro26-cctv-android.apk mikro26-cctv-android.apk.sha256 --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              mikro26-cctv-android.apk \
+              mikro26-cctv-android.apk.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "Mikro26 CCTV Android ($RELEASE_TAG)" \
+              --notes "$(printf '%b' "$NOTES")"
+          fi
