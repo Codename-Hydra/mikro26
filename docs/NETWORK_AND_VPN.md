@@ -7,12 +7,16 @@
 | **VPS `ens3`** | `10.126.37.250/24` (NAT `203.145.34.189`) | Public OpenVPN (`udp/1194`), SSH, Cloudflare Tunnel outbound |
 | **VPS `tun0`** | `10.8.0.1/24` (`10.8.0.0/24`) | OpenVPN client subnet |
 | **VPS `zt5bh3ajqi`** | `192.168.194.124/24` | ZeroTier interface (`nwid 65228d8d6d3dab65`) |
-| **Pi `zt5bh3ajqi`** | `192.168.194.50/24` | ZeroTier exit node & CCTV/Servo API peer |
+| **Pi `zt5bh3ajqi`** | `192.168.194.50/24` | ZeroTier exit node, LAN `:1935` RTMP NAT forwarder & Servo API peer |
 | **Pi `eth0`** | `192.168.1.107/24` | Raspberry Pi LAN (`192.168.1.0/24`, gateway `192.168.1.1`) |
+| **Jetson Orin (`atom-desktop`)** | `192.168.1.122/24` *(DHCP; previously `.152`, MAC `48:b0:2d:eb:f3:f3`)* | USB CCTV streamer (`usr1`) pushing RTMP to `192.168.1.107:1935/cctv` |
 
 ---
 
-## 2. VPS Policy Routing & OpenVPN Exit Path
+## 2. VPS Policy Routing, Pi RTMP NAT Forwarding & OpenVPN Exit Path
+
+- **Pi LAN → VPS RTMP Forwarding ([`raspberry-pi/firewall/rules.v4`](../raspberry-pi/firewall/rules.v4))**:
+  - Because the Jetson Orin is on the local LAN (`192.168.1.0/24`) without ZeroTier, the Pi forwards LAN TCP `:1935` traffic addressed to `192.168.1.107:1935` directly to VPS MediaMTX (`192.168.194.124:1935`) via `PREROUTING DNAT`, `FORWARD ACCEPT`, and `POSTROUTING MASQUERADE` on `zt5bh3ajqi` (persisted via `iptables-persistent`).
 
 - **VPS Policy Routing ([`vps/scripts/setup-ens3-policy-route.sh`](../vps/scripts/setup-ens3-policy-route.sh))**:
   - `table 100` pins replies from `10.126.37.250`, inbound `ens3` connections (`CONNMARK 0x100`), and `cloudflared` (`uid 993`) to `ens3` (`10.126.37.1`) so ZeroTier's `0.0.0.0/1` + `128.0.0.0/1` default routes do not break incoming VPS SSH, OpenVPN UDP replies, or Cloudflare Tunnel traffic.

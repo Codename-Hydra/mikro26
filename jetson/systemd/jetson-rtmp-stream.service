@@ -1,0 +1,16 @@
+[Unit]
+Description=Jetson Orin Webcam RTMP Stream to VPS via Pi (FFmpeg)
+
+[Service]
+Type=simple
+Nice=0
+ExecStart=/home/usr1/.local/bin/jetson-rtmp-stream.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+KillMode=control-group
+StandardOutput=append:/home/usr1/.local/state/jetson-rtmp.log
+StandardError=append:/home/usr1/.local/state/jetson-rtmp.log
+
+[Install]
+WantedBy=default.target

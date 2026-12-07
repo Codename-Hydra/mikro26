@@ -28,3 +28,18 @@
 ## 5. USB Webcam Reconnect & `/dev/video0` Missing
 - **Root Cause**: During cable/USB events (`Dec 4 09:14:38`), the Logitech C310 (`046d:081b`) re-enumerated as `/dev/video1` while `rpi-rtmp-stream.sh` hardcoded `/dev/video0`.
 - **Fix**: Updated `rpi-rtmp-stream.sh` to resolve `/dev/v4l/by-id/usb-046d_081b_*-video-index0` dynamically before falling back to `/dev/video0`.
+
+## 6. Raspberry Pi Unclean Power-Loss Reboot (`2026-12-06`)
+- **Findings**: Forensics confirmed an abrupt power loss after `2026-12-05T22:09:28Z` (`rsts=1000`, `EXT4` orphan cleanup on boot at `2026-12-06 10:49:33 WIB`) with no software crash or thermal trip. All services and `iptables` NAT rules restored automatically on boot.
+
+## 7. Jetson Camera Stream Freeze, Audio-Only Black Archive & Offline Live HLS (`2026-12-06`–`2026-12-07`)
+- **Symptoms**: Live stream showed completely offline (`"hlsLive": false`), while archived B2 MP4 clips showed a black screen with sporadic/choppy audio.
+- **Root Causes**:
+  1. **CPU Starvation (`NI=19` vs. `NI=0` Gazebo/ROS)**: User `atom`'s continuous ROS Noetic / Gazebo workloads (`krpc-ab.service`, `krpc-rosbag-sync.service`, `gzserver`, `rviz`, `mission.py`, `rosbag`, `republish`) pushed the 6-core Orin Nano to `load average 8.49–11.13` at `NI=0`, while the streaming processes (`bash`, `arecord`, `ffmpeg`) were running at lowest priority (`NI=19`) alongside heavy CPU OSD filtering (`1280x960` + dual `boxblur`/`alphamerge`/`overlay`).
+  2. **ALSA Overruns & A/V Timestamp Drift**: Under starvation, `arecord` suffered `1,884` `overrun!!!` buffer drops (up to `3.9 s` each). Because `pipe:0` (`s16le`) counted audio PTS by sample count while `/dev/video0` (`v4l2`) used wallclock timestamps, dropped audio accumulated up to `36m 55s` of PTS lag.
+  3. **Video Pipeline Freeze & MediaMTX HLS Crash**: `ffmpeg`'s video threads stalled in `futex_wait_queue_me`, only bursting ~38–41 frames every ~37 minutes while streaming continuous AAC audio (`~130 kbps`). Archived MP4s contained mostly/only choppy audio (`~4.93 MB` audio-only clips), and at `2026-12-07 00:55:13 UTC` (`07:55:13 WIB`) MediaMTX's fMP4 HLS muxer crashed (`muxer error: reached maximum segment size`) waiting for video keyframes.
+- **Fixes** in [`jetson/scripts/jetson-rtmp-stream.sh`](../jetson/scripts/jetson-rtmp-stream.sh) and [`jetson/systemd/jetson-rtmp-stream.service`](../jetson/systemd/jetson-rtmp-stream.service):
+  - Switched `arecord` to native `hw:CARD=U0x46d0x81b,DEV=0` (`S16_LE`, `1` ch, `48000 Hz`) with a **2 s ring buffer** (`-B 2000000 -F 100000`).
+  - Anchored both inputs with `-use_wallclock_as_timestamps 1` + `aresample=async=1000:first_pts=0` to prevent A/V timestamp divergence.
+  - Lowered encoding to `1280x720 @ 15fps` (`2500k`, `-g 30`, `-threads 4`, `-thread_queue_size 512`, `-tcp_nodelay 1`) and replaced dual `boxblur`/`alphamerge`/`overlay` branches with fast linear `-vf` `drawtext` boxes.
+  - Set `Nice=0`, `TimeoutStopSec=10`, and `KillMode=control-group` on `jetson-rtmp-stream.service` and restarted it, restoring `NI=0`, steady `15 fps` with zero overruns, `"hlsLive": true`, and synchronized MP4 recordings.

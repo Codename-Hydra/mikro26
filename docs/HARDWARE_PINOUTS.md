@@ -21,8 +21,9 @@ Board: **Raspberry Pi 5** (`aarch64`, Debian GNU/Linux 13 `trixie`, kernel `6.18
 ## 2. USB Peripherals
 
 ### Logitech Webcam C310 (`046d:081b`)
-- **Video**: V4L2 MJPEG `1280x960 @ 30fps`. Resolved via `/dev/v4l/by-id/usb-046d_081b_*-video-index0` (falls back to `/dev/video0`) in [`raspberry-pi/scripts/rpi-rtmp-stream.sh`](../raspberry-pi/scripts/rpi-rtmp-stream.sh) so USB re-enumeration (`/dev/video0` → `/dev/video1`) does not break streaming.
-- **Audio**: ALSA `plughw:CARD=U0x46d0x81b,DEV=0` (`aac 128k 44.1kHz stereo` with `highpass=f=100`).
+- **Current Host**: Connected to **NVIDIA Jetson Orin Nano Super** (`atom-desktop`, `5.15.148-tegra`, user `usr1`; previously connected to Raspberry Pi).
+- **Video**: V4L2 MJPEG `1280x720 @ 15fps` (device also supports up to `1280x960`). Resolved via `/dev/v4l/by-id/usb-046d_081b_*-video-index0` (fallback `/dev/video0`) in [`jetson/scripts/jetson-rtmp-stream.sh`](../jetson/scripts/jetson-rtmp-stream.sh) so USB re-enumeration does not break streaming.
+- **Audio**: Native ALSA `hw:CARD=U0x46d0x81b,DEV=0` (`S16_LE`, `1` ch, `48000 Hz`, 2 s ring buffer via `arecord`), encoded to `AAC 128k 44.1kHz stereo` with `highpass=f=100` and `aresample=async=1000:first_pts=0`.
 
 ### ROBOTIS OpenCR 1.0 (`0483:5740`)
 - **USB Enumeration**: `STMicroelectronics Virtual COM Port`, `Manufacturer: ROBOTIS`, `Product: OpenCR Virtual ComPort in FS Mode`, driver `cdc_acm`.

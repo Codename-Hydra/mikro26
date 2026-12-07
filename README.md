@@ -1,9 +1,9 @@
-# Mikro26 — Raspberry Pi 5 + VPS VPN, CCTV & Telemetry Infrastructure
+# Mikro26 — Jetson Orin + Raspberry Pi 5 + VPS VPN, CCTV & Telemetry Infrastructure
 
-End-to-end documentation, system configurations, and source code for the **Raspberry Pi 5** edge node and **VPS** control plane powering:
+End-to-end documentation, system configurations, and source code for the **NVIDIA Jetson Orin Nano Super** camera node, **Raspberry Pi 5** edge gateway, and **VPS** control plane powering:
 
 - **Authenticated Institutional OpenVPN + Web Portal** (`https://vpn1.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase + dnsmasq + OpenVPN) routed through ZeroTier to the Raspberry Pi home gateway (`192.168.194.50` / LAN `192.168.1.0/24`).
-- **Live CCTV Streaming & 3-Day Cloud Archival** (`FFmpeg` + adaptive contrast telemetry OSD on Pi → `MediaMTX` RTMP/HLS on VPS → 5-minute MP4 segments archived to **Backblaze B2** `cctv-humanoid` with 72h retention).
+- **Live CCTV Streaming & 3-Day Cloud Archival** (`FFmpeg` `1280x720@15` + timestamp/`RUANG KERJA HUMANOID` OSD on **Jetson Orin** → Raspberry Pi LAN `:1935` NAT forwarder → `MediaMTX` RTMP/HLS on VPS → 5-minute MP4 segments archived to **Backblaze B2** `cctv-humanoid` with 72h retention).
 - **Motorized Pan Servo Control & Patrol Mode** (`GPIO18` `pwm-pio` HTTP API on Pi, smooth `20°/s` manual motion, automated `0° ↔ 180°` patrol with 1s pauses at `0°, 30°, 60°, 90°, 120°, 150°, 180°`).
 - **Hardware Sensors & Forensics** (`DHT11` temperature/humidity on `GPIO4`, `PIR` motion on `GPIO17`, power/thermal/link interruption logging).
 - **Self-Hosted RustDesk** (`hbbs` + `hbbr` server + Wayland headless `rustdesk` desktop target on Pi, accessible over OpenVPN).
@@ -19,7 +19,8 @@ flowchart LR
     Client -->|HTTPS / Cloudflared HTTP2| CF["Cloudflare Tunnel -> nginx -> Next.js :3001"]
     VPS -->|ZeroTier 192.168.194.124 -> .50| Pi["Raspberry Pi 5 (eth0 192.168.1.107)"]
     Pi -->|NAT / eth0| LAN["Pi Local LAN (192.168.1.0/24)"]
-    Pi -->|RTMP :1935/cctv| MTX["MediaMTX on VPS (:8888 HLS + 5m MP4)"]
+    Jetson["Jetson Orin Nano (192.168.1.122 DHCP)"] -->|RTMP :1935/cctv via Pi DNAT| Pi
+    Pi -->|ZeroTier MASQUERADE :1935| MTX["MediaMTX on VPS (:8888 HLS + 5m MP4)"]
     MTX -->|5m upload + 72h prune| B2["Backblaze B2 (cctv-humanoid)"]
     VPS -->|ZeroTier :8765 Bearer Auth| Servo["rpi-servo-api.py (GPIO18 pwm-pio)"]
 ```
@@ -30,11 +31,12 @@ flowchart LR
 
 | Path | Contents |
 |---|---|
-| [`docs/HARDWARE_PINOUTS.md`](docs/HARDWARE_PINOUTS.md) | Raspberry Pi 5 GPIO pinouts (`DHT11`, `PIR`, `Servo`), USB webcam, OpenCR 1.0 USB status & ARM64 toolchain notes |
-| [`docs/NETWORK_AND_VPN.md`](docs/NETWORK_AND_VPN.md) | OpenVPN, ZeroTier exit & Pi LAN `192.168.1.0/24` routing, VPS policy routing (`table 100`), Cloudflared, and self-hosted RustDesk |
-| [`docs/CCTV_AND_STORAGE.md`](docs/CCTV_AND_STORAGE.md) | FFmpeg RTMP stream + HUD overlays, MediaMTX, Backblaze B2 S3 archival, Servo HTTP API + Patrol Mode, Superadmin web UI |
-| [`docs/INCIDENTS_AND_FIXES.md`](docs/INCIDENTS_AND_FIXES.md) | Root-cause analysis & fixes for Bad Gateway, browser freeze, CAT 6 1Gbps flap, ZeroTier asymmetric UDP loss, and `/dev/video1` reconnect |
-| [`raspberry-pi/`](raspberry-pi/) | Production Python/Bash scripts (`/usr/local/sbin/*`), systemd units, `sysctl`, firewall (`rules.v4`), `logrotate`, and `/boot/firmware/config.txt` |
+| [`docs/HARDWARE_PINOUTS.md`](docs/HARDWARE_PINOUTS.md) | Raspberry Pi 5 GPIO pinouts (`DHT11`, `PIR`, `Servo`), USB webcam (moved to Jetson Orin), OpenCR 1.0 USB status & ARM64 toolchain notes |
+| [`docs/NETWORK_AND_VPN.md`](docs/NETWORK_AND_VPN.md) | OpenVPN, ZeroTier exit & Pi LAN `192.168.1.0/24` routing, Pi `:1935` RTMP NAT forwarding, VPS policy routing (`table 100`), Cloudflared, and self-hosted RustDesk |
+| [`docs/CCTV_AND_STORAGE.md`](docs/CCTV_AND_STORAGE.md) | Jetson Orin FFmpeg RTMP stream + OSD (and legacy Pi streamer), MediaMTX, Backblaze B2 S3 archival, Servo HTTP API + Patrol Mode, Superadmin web UI |
+| [`docs/INCIDENTS_AND_FIXES.md`](docs/INCIDENTS_AND_FIXES.md) | Root-cause analysis & fixes for Bad Gateway, browser freeze, CAT 6 1Gbps flap, ZeroTier asymmetric UDP loss, `/dev/video1` reconnect, Pi power loss, and Jetson stream freeze |
+| [`jetson/`](jetson/) | Jetson Orin Nano streaming script (`jetson-rtmp-stream.sh`) and `systemd --user` auto-start unit (`jetson-rtmp-stream.service`) |
+| [`raspberry-pi/`](raspberry-pi/) | Production Python/Bash scripts (`/usr/local/sbin/*`), systemd units, `sysctl`, firewall (`rules.v4` incl. LAN `:1935` DNAT), `logrotate`, and `/boot/firmware/config.txt` |
 | [`vps/`](vps/) | Production VPS scripts (`cctv-s3.py`, `vpn-helper.sh`, routing scripts), systemd units/timers, `mediamtx.yml`, sanitized `nginx`/`openvpn`/`dnsmasq` configs, and `.env` templates |
 | [`web-portal/`](web-portal/) | Next.js 16 TypeScript web portal (`/opt/vpn-portal`) source code + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
 
