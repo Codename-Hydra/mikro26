@@ -26,7 +26,8 @@ Board: **Raspberry Pi 5** (`aarch64`, Debian GNU/Linux 13 `trixie`, kernel `6.18
 - **Audio**: Native ALSA `hw:CARD=U0x46d0x81b,DEV=0` (`S16_LE`, `1` ch, `48000 Hz`, 2 s ring buffer via `arecord`), encoded to `AAC 128k 44.1kHz stereo` with `highpass=f=100` and `aresample=async=1000:first_pts=0`.
 
 ### ROBOTIS OpenCR 1.0 (`0483:5740`)
-- **USB Enumeration**: `STMicroelectronics Virtual COM Port`, `Manufacturer: ROBOTIS`, `Product: OpenCR Virtual ComPort in FS Mode`, driver `cdc_acm`.
-- **Serial Device**: `/dev/ttyACM0` and persistent path `/dev/serial/by-id/usb-ROBOTIS_OpenCR_Virtual_ComPort_in_FS_Mode_FFFFFFFEFFFF-if00`.
-- **Permissions**: User `gabrielseto` belongs to `dialout`; `ModemManager.service` and `brltty.service` are `inactive`; `pyserial 3.5` is installed.
-- **ARM64 Programming Caveat**: ROBOTIS's official `package_opencr_index.json` (`1.0.0`–`1.5.3`) only ships `opencr_gcc` and `opencr_tools` (`opencr_ld`) for `i686`/`x86_64`/Windows/macOS (`no arm64/aarch64`). Programming directly from the Pi requires `arduino-cli` (`arm64`) + Debian `gcc-arm-none-eabi` + natively compiled `opencr_ld` from `ROBOTIS-GIT/OpenCR` (`arduino/opencr_develop/opencr_ld`) or `dfu-util`.
+- **Current Host**: Connected to **NVIDIA Jetson Orin Nano Super** (`atom-desktop`, `5.15.148-tegra`, port `1-2.3` via USB 2.0 hub; previously tested on Raspberry Pi).
+- **USB Enumeration**: `STMicroelectronics Virtual COM Port`, `Manufacturer: ROBOTIS`, `Product: OpenCR Virtual ComPort in FS Mode`, `Serial: FFFFFFFEFFFF`, driver `cdc_acm`.
+- **Serial Device**: `/dev/ttyACM0` and persistent path `/dev/serial/by-id/usb-ROBOTIS_OpenCR_Virtual_ComPort_in_FS_Mode_FFFFFFFEFFFF-if00` (`115200` baud, 8N1 CRLF JSON telemetry: `env` DHT temp/humidity + LDR light %, plus `pir` motion events).
+- **Permissions**: Both `usr1` and `atom` belong to `dialout` on Jetson, with [`jetson/udev/99-opencr.rules`](../jetson/udev/99-opencr.rules) installed at `/etc/udev/rules.d/99-opencr.rules` (`ENV{ID_MM_DEVICE_IGNORE}="1", GROUP="dialout", MODE="0666"`).
+- **ARM64 Programming Caveat**: ROBOTIS's official `package_opencr_index.json` (`1.0.0`–`1.5.3`) only ships `opencr_gcc` and `opencr_tools` (`opencr_ld`) for `i686`/`x86_64`/Windows/macOS (`no arm64/aarch64`). Programming directly from an ARM64 Linux host requires `arduino-cli` (`arm64`) + `gcc-arm-none-eabi` + natively compiled `opencr_ld` from `ROBOTIS-GIT/OpenCR` (`arduino/opencr_develop/opencr_ld`) or `dfu-util`.

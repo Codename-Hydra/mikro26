@@ -1,0 +1,19 @@
+[Unit]
+Description=Microcontroller & Microprocessor Project Portal (Next.js)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=mnmportal
+Group=mnmportal
+WorkingDirectory=/opt/mnm-portal
+EnvironmentFile=/opt/mnm-portal/.env
+ExecStart=/usr/bin/node /opt/mnm-portal/node_modules/.bin/next start -H 127.0.0.1 -p 3052
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

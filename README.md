@@ -3,11 +3,12 @@
 End-to-end documentation, system configurations, and source code for the **NVIDIA Jetson Orin Nano Super** camera node, **Raspberry Pi 5** edge gateway, and **VPS** control plane powering:
 
 - **Authenticated Institutional OpenVPN + Web Portal** (`https://vpn1.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase + dnsmasq + OpenVPN) routed through ZeroTier to the Raspberry Pi home gateway (`192.168.194.50` / LAN `192.168.1.0/24`).
+- **Microcontroller & Microprocessor Project Portal** (`https://mnm.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase whitelist `@student.ub.ac.id`) featuring CCTV live feed, B2 archives, GPIO18 pan servo control, and real-time OpenCR temperature/humidity/light charts + PIR motion logs.
 - **Live CCTV Streaming & 3-Day Cloud Archival** (`FFmpeg` `1280x720@15` + timestamp/`RUANG KERJA HUMANOID` OSD on **Jetson Orin** → Raspberry Pi LAN `:1935` NAT forwarder → `MediaMTX` RTMP/HLS on VPS → 5-minute MP4 segments archived to **Backblaze B2** `cctv-humanoid` with 72h retention).
 - **Motorized Pan Servo Control & Patrol Mode** (`GPIO18` `pwm-pio` HTTP API on Pi, smooth `20°/s` manual motion, automated `0° ↔ 180°` patrol with 1s pauses at `0°, 30°, 60°, 90°, 120°, 150°, 180°`).
 - **Hardware Sensors & Forensics** (`DHT11` temperature/humidity on `GPIO4`, `PIR` motion on `GPIO17`, power/thermal/link interruption logging).
 - **Self-Hosted RustDesk** (`hbbs` + `hbbr` server + Wayland headless `rustdesk` desktop target on Pi, accessible over OpenVPN).
-- **ROBOTIS OpenCR 1.0 USB Connectivity** (`/dev/ttyACM0`, `0483:5740`).
+- **ROBOTIS OpenCR 1.0 USB Telemetry** (`/dev/ttyACM0` on Jetson Orin, `0483:5740` @ `115200` baud streaming DHT11, LDR, and PIR JSON to PostgreSQL via `jetson-opencr-telemetry.service`).
 
 ---
 
@@ -35,7 +36,9 @@ flowchart LR
 | [`docs/NETWORK_AND_VPN.md`](docs/NETWORK_AND_VPN.md) | OpenVPN, ZeroTier exit & Pi LAN `192.168.1.0/24` routing, Pi `:1935` RTMP NAT forwarding, VPS policy routing (`table 100`), Cloudflared, and self-hosted RustDesk |
 | [`docs/CCTV_AND_STORAGE.md`](docs/CCTV_AND_STORAGE.md) | Jetson Orin FFmpeg RTMP stream + OSD (and legacy Pi streamer), MediaMTX, Backblaze B2 S3 archival, Servo HTTP API + Patrol Mode, Superadmin web UI |
 | [`docs/INCIDENTS_AND_FIXES.md`](docs/INCIDENTS_AND_FIXES.md) | Root-cause analysis & fixes for Bad Gateway, browser freeze, CAT 6 1Gbps flap, ZeroTier asymmetric UDP loss, `/dev/video1` reconnect, Pi power loss, and Jetson stream freeze |
-| [`jetson/`](jetson/) | Jetson Orin Nano streaming script (`jetson-rtmp-stream.sh`) and `systemd --user` auto-start unit (`jetson-rtmp-stream.service`) |
+| [`docs/MNM_PORTAL.md`](docs/MNM_PORTAL.md) | `mnm.gabrielseto.dev` portal architecture, whitelist auth, PostgreSQL schema, and OpenCR telemetry pipeline |
+| [`jetson/`](jetson/) | Jetson Orin Nano streaming script (`jetson-rtmp-stream.sh`), OpenCR telemetry collector (`jetson-opencr-telemetry.py`), udev rules, and `systemd --user` units |
+| [`mnm-portal/`](mnm-portal/) | Microcontroller & Microprocessor Project Next.js 16 portal (`/opt/mnm-portal`) + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
 | [`mobile-app/`](mobile-app/) | Android React Native (Expo) app for CCTV live feed, continuous archive playback, date/time jump, and GPIO18 Left/Right/Patrol pan controls |
 | [`raspberry-pi/`](raspberry-pi/) | Production Python/Bash scripts (`/usr/local/sbin/*`), systemd units, `sysctl`, firewall (`rules.v4` incl. LAN `:1935` DNAT), `logrotate`, and `/boot/firmware/config.txt` |
 | [`vps/`](vps/) | Production VPS scripts (`cctv-s3.py`, `vpn-helper.sh`, routing scripts), systemd units/timers, `mediamtx.yml`, sanitized `nginx`/`openvpn`/`dnsmasq` configs, and `.env` templates |

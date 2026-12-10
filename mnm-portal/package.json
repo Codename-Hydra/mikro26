@@ -1,0 +1,33 @@
+{
+  "name": "mnm-project-portal",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3052",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3052",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cloudflare/kumo": "^2.19.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "echarts": "^6.1.0",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "hls.js": "^1.7.4",
+    "next": "^16.4.6",
+    "pg": "^8.23.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.0"
+  }
+}
