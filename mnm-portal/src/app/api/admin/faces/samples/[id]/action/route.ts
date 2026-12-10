@@ -6,6 +6,7 @@ import { withTransaction } from "@/lib/db";
 import {
   bumpFaceSyncVersion,
   cosineToConfidence,
+  deleteFaceThumbnail,
   dotVec,
   recomputeGroupModel,
   recomputePersonModel,
@@ -17,6 +18,7 @@ const BodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("unverify") }),
   z.object({ action: z.literal("split") }),
   z.object({ action: z.literal("discard") }),
+  z.object({ action: z.literal("remove") }),
   z.object({ action: z.literal("move"), targetPersonId: z.string().uuid() }),
 ]);
 
@@ -28,6 +30,7 @@ interface SampleRow {
   admin_verified: boolean;
   embedding: number[];
   bbox_norm: number[] | null;
+  image_path: string;
   captured_at: Date;
 }
 
@@ -50,10 +53,12 @@ export async function POST(
     return NextResponse.json({ error: "Invalid sample curation action." }, { status: 400 });
   }
 
+  let imagePathToDelete: string | null = null;
+
   try {
     const result = await withTransaction(async (client) => {
       const sampleRes = await client.query<SampleRow>(
-        `SELECT id, group_id, person_id, status, admin_verified, embedding, bbox_norm, captured_at
+        `SELECT id, group_id, person_id, status, admin_verified, embedding, bbox_norm, image_path, captured_at
          FROM face_samples
          WHERE id = $1
          LIMIT 1
@@ -268,6 +273,97 @@ export async function POST(
         };
       }
 
+      if (parsed.data.action === "remove") {
+        // Delete crop neutrally without teaching negative/false-positive or bumping model sync.
+        await client.query(
+          `UPDATE face_samples
+           SET status = 'removed'
+           WHERE id = $1`,
+          [sample.id]
+        );
+
+        await client.query(
+          `UPDATE face_sightings
+           SET sample_id = NULL
+           WHERE sample_id = $1`,
+          [sample.id]
+        );
+
+        if (oldGroupId) {
+          const [remRes, grpRes] = await Promise.all([
+            client.query<{ id: string }>(
+              `SELECT id
+               FROM face_samples
+               WHERE group_id = $1 AND status = 'active'
+               ORDER BY quality_score DESC, captured_at DESC`,
+              [oldGroupId]
+            ),
+            client.query<{ cover_sample_id: string | null }>(
+              `SELECT cover_sample_id FROM face_groups WHERE id = $1 LIMIT 1`,
+              [oldGroupId]
+            ),
+          ]);
+          const remaining = remRes.rows;
+          if (remaining.length === 0) {
+            await client.query(
+              `UPDATE face_groups
+               SET status = 'dismissed',
+                   sample_count = 0,
+                   cover_sample_id = NULL
+               WHERE id = $1`,
+              [oldGroupId]
+            );
+          } else {
+            const currentCover = grpRes.rows[0]?.cover_sample_id ?? null;
+            const nextCover =
+              !currentCover || currentCover === sample.id ? remaining[0].id : currentCover;
+            await client.query(
+              `UPDATE face_groups
+               SET sample_count = $1,
+                   cover_sample_id = $2
+               WHERE id = $3`,
+              [remaining.length, nextCover, oldGroupId]
+            );
+          }
+        }
+
+        if (oldPersonId) {
+          const [remRes, pRes] = await Promise.all([
+            client.query<{ id: string; admin_verified: boolean }>(
+              `SELECT id, admin_verified
+               FROM face_samples
+               WHERE person_id = $1 AND status = 'active'
+               ORDER BY admin_verified DESC, quality_score DESC, captured_at DESC`,
+              [oldPersonId]
+            ),
+            client.query<{ cover_sample_id: string | null }>(
+              `SELECT cover_sample_id FROM face_people WHERE id = $1 LIMIT 1`,
+              [oldPersonId]
+            ),
+          ]);
+          const remaining = remRes.rows;
+          const remainingVerifiedCount = remaining.filter((r) => r.admin_verified).length;
+          const currentCover = pRes.rows[0]?.cover_sample_id ?? null;
+          const nextCover =
+            !currentCover || currentCover === sample.id ? (remaining[0]?.id ?? null) : currentCover;
+          await client.query(
+            `UPDATE face_people
+             SET cover_sample_id = $1,
+                 verified_sample_count = $2
+             WHERE id = $3`,
+            [nextCover, remainingVerifiedCount, oldPersonId]
+          );
+        }
+
+        const verRes = await client.query<{ version: string }>(
+          `SELECT version::text FROM face_sync_meta WHERE id = 1 LIMIT 1`
+        );
+        const syncVersion = Number(verRes.rows[0]?.version ?? 1);
+        imagePathToDelete = sample.image_path;
+
+        return { status: 200 as const, action: "remove" as const, syncVersion };
+      }
+
       // action === "discard"
       await client.query(
         `UPDATE face_samples
@@ -298,6 +394,10 @@ export async function POST(
 
     if ("error" in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+
+    if (imagePathToDelete) {
+      await deleteFaceThumbnail(imagePathToDelete);
     }
 
     const ip = await getRequestIp();

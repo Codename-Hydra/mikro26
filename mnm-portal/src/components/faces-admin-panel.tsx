@@ -291,7 +291,7 @@ export function FacesAdminPanel() {
 
   const handleSampleAction = async (
     sampleId: string,
-    action: "verify" | "unverify" | "split" | "discard" | "move",
+    action: "verify" | "unverify" | "split" | "discard" | "remove" | "move",
     targetPersonId?: string
   ) => {
     setBusyKey(`sample-${sampleId}-${action}`);
@@ -325,6 +325,13 @@ export function FacesAdminPanel() {
         toastRef.current.add({
           title: "Verification Removed",
           description: `Returned to unverified auto-matches and recomputed model (sync v${json.syncVersion}).`,
+          variant: "info",
+        });
+      } else if (action === "remove") {
+        toastRef.current.add({
+          title: "Crop Removed",
+          description:
+            "Deleted without affecting the AI model (no hard negative or false positive added).",
           variant: "info",
         });
       } else {
@@ -662,42 +669,56 @@ export function FacesAdminPanel() {
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-1">
-                              <Button
-                                size="xs"
-                                variant="secondary"
-                                title="Doesn't belong here: split to new group & teach negative"
-                                loading={busyKey === `sample-${sample.id}-split`}
-                                disabled={busyKey !== null || group.sampleCount <= 1}
-                                onClick={() => void handleSampleAction(sample.id, "split")}
-                              >
-                                Split
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="secondary"
-                                title="Move this face directly to a named person"
-                                disabled={busyKey !== null || people.length === 0}
-                                onClick={() => {
-                                  setMoveTargetPersonId(people[0]?.id ?? "");
-                                  setMoveSampleTarget({
-                                    sampleId: sample.id,
-                                    fromLabel: group.label,
-                                  });
-                                }}
-                              >
-                                Move
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="secondary-destructive"
-                                title="Not a face / false positive"
-                                loading={busyKey === `sample-${sample.id}-discard`}
-                                disabled={busyKey !== null}
-                                onClick={() => void handleSampleAction(sample.id, "discard")}
-                              >
-                                Drop
-                              </Button>
+                            <div className="space-y-1">
+                              <div className="grid grid-cols-2 gap-1">
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Doesn't belong here: split to new group & teach negative"
+                                  loading={busyKey === `sample-${sample.id}-split`}
+                                  disabled={busyKey !== null || group.sampleCount <= 1}
+                                  onClick={() => void handleSampleAction(sample.id, "split")}
+                                >
+                                  Split
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Move this face directly to a named person"
+                                  disabled={busyKey !== null || people.length === 0}
+                                  onClick={() => {
+                                    setMoveTargetPersonId(people[0]?.id ?? "");
+                                    setMoveSampleTarget({
+                                      sampleId: sample.id,
+                                      fromLabel: group.label,
+                                    });
+                                  }}
+                                >
+                                  Move
+                                </Button>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1">
+                                <Button
+                                  size="xs"
+                                  variant="secondary-destructive"
+                                  title="Not a face (false positive): suppress similar detections globally"
+                                  loading={busyKey === `sample-${sample.id}-discard`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "discard")}
+                                >
+                                  Drop
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Delete crop only — does not affect the AI model"
+                                  loading={busyKey === `sample-${sample.id}-remove`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "remove")}
+                                >
+                                  Remove
+                                </Button>
+                              </div>
                             </div>
                           </div>
                         );
@@ -800,7 +821,7 @@ export function FacesAdminPanel() {
               variant="default"
               icon={<SparkleIcon weight="fill" />}
               title="Strengthen Recognition With Manual Verification"
-              description="Confirming an auto-classified crop promotes it to a 2.5×-weighted protected prototype and hot-syncs to Jetson within 15s. Use Move or Not Me if Jetson misclassified someone."
+              description="Confirming an auto-classified crop promotes it to a 2.5×-weighted protected prototype and hot-syncs to Jetson within 15s. Use Move or Not Me if Jetson misclassified someone, or Remove to delete a crop without affecting the AI."
             />
             {peopleWithUnverified.map((person) => {
               const unverifiedSamples = person.samples.filter((s) => !s.adminVerified);
@@ -919,7 +940,7 @@ export function FacesAdminPanel() {
                               >
                                 Verify
                               </Button>
-                              <div className="grid grid-cols-3 gap-1">
+                              <div className="grid grid-cols-2 gap-1">
                                 <Button
                                   size="xs"
                                   variant="secondary"
@@ -940,22 +961,34 @@ export function FacesAdminPanel() {
                                 <Button
                                   size="xs"
                                   variant="secondary"
-                                  title="Doesn't belong to this person: split & teach hard negative"
+                                  title="Wrong person: split to unidentified & teach hard negative"
                                   loading={busyKey === `sample-${sample.id}-split`}
                                   disabled={busyKey !== null}
                                   onClick={() => void handleSampleAction(sample.id, "split")}
                                 >
                                   Not Me
                                 </Button>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1">
                                 <Button
                                   size="xs"
                                   variant="secondary-destructive"
-                                  title="Discard false positive"
+                                  title="Not a face (false positive): suppress similar detections globally"
                                   loading={busyKey === `sample-${sample.id}-discard`}
                                   disabled={busyKey !== null}
                                   onClick={() => void handleSampleAction(sample.id, "discard")}
                                 >
                                   Drop
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Delete crop only — does not affect the AI model"
+                                  loading={busyKey === `sample-${sample.id}-remove`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "remove")}
+                                >
+                                  Remove
                                 </Button>
                               </div>
                             </div>
@@ -1120,7 +1153,7 @@ export function FacesAdminPanel() {
                               >
                                 Verify
                               </Button>
-                              <div className="grid grid-cols-3 gap-1">
+                              <div className="grid grid-cols-2 gap-1">
                                 <Button
                                   size="xs"
                                   variant="secondary"
@@ -1141,22 +1174,34 @@ export function FacesAdminPanel() {
                                 <Button
                                   size="xs"
                                   variant="secondary"
-                                  title="Doesn't belong to this person: split & teach hard negative"
+                                  title="Wrong person: split to unidentified & teach hard negative"
                                   loading={busyKey === `sample-${sample.id}-split`}
                                   disabled={busyKey !== null}
                                   onClick={() => void handleSampleAction(sample.id, "split")}
                                 >
                                   Not Me
                                 </Button>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1">
                                 <Button
                                   size="xs"
                                   variant="secondary-destructive"
-                                  title="Discard false positive"
+                                  title="Not a face (false positive): suppress similar detections globally"
                                   loading={busyKey === `sample-${sample.id}-discard`}
                                   disabled={busyKey !== null}
                                   onClick={() => void handleSampleAction(sample.id, "discard")}
                                 >
                                   Drop
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Delete crop only — does not affect the AI model"
+                                  loading={busyKey === `sample-${sample.id}-remove`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "remove")}
+                                >
+                                  Remove
                                 </Button>
                               </div>
                             </div>
@@ -1182,7 +1227,7 @@ export function FacesAdminPanel() {
                                   Unverify
                                 </Button>
                               </div>
-                              <div className="grid grid-cols-3 gap-1">
+                              <div className="grid grid-cols-2 gap-1">
                                 <Button
                                   size="xs"
                                   variant="secondary"
@@ -1203,22 +1248,34 @@ export function FacesAdminPanel() {
                                 <Button
                                   size="xs"
                                   variant="secondary"
-                                  title="Doesn't belong to this person: split & teach hard negative"
+                                  title="Wrong person: split to unidentified & teach hard negative"
                                   loading={busyKey === `sample-${sample.id}-split`}
                                   disabled={busyKey !== null}
                                   onClick={() => void handleSampleAction(sample.id, "split")}
                                 >
                                   Not Me
                                 </Button>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1">
                                 <Button
                                   size="xs"
                                   variant="secondary-destructive"
-                                  title="Discard false positive"
+                                  title="Not a face (false positive): suppress similar detections globally"
                                   loading={busyKey === `sample-${sample.id}-discard`}
                                   disabled={busyKey !== null}
                                   onClick={() => void handleSampleAction(sample.id, "discard")}
                                 >
                                   Drop
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Delete crop only — does not affect the AI model"
+                                  loading={busyKey === `sample-${sample.id}-remove`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "remove")}
+                                >
+                                  Remove
                                 </Button>
                               </div>
                             </div>
