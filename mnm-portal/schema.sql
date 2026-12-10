@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS face_people (
   cover_sample_id UUID,
   centroid REAL[],
   match_threshold REAL NOT NULL DEFAULT 0.42,
+  threshold_override REAL,
   verified_sample_count INTEGER NOT NULL DEFAULT 0,
   created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -109,6 +110,7 @@ CREATE TABLE IF NOT EXISTS face_samples (
   match_confidence REAL,
   quality_score REAL NOT NULL DEFAULT 0,
   bbox_norm REAL[],
+  source TEXT NOT NULL DEFAULT 'camera',
   image_path TEXT NOT NULL,
   captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -172,6 +174,29 @@ CREATE TABLE IF NOT EXISTS face_sync_meta (
 INSERT INTO face_sync_meta (id, version)
 VALUES (1, 1)
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS face_model_snapshots (
+  id BIGSERIAL PRIMARY KEY,
+  sync_version BIGINT NOT NULL,
+  trigger_event TEXT NOT NULL,
+  people_count INTEGER NOT NULL,
+  unidentified_group_count INTEGER NOT NULL,
+  active_sample_count INTEGER NOT NULL,
+  verified_sample_count INTEGER NOT NULL,
+  negative_count INTEGER NOT NULL,
+  false_positive_count INTEGER NOT NULL,
+  avg_threshold REAL,
+  avg_intra_cosine REAL,
+  avg_inter_cosine REAL,
+  min_inter_margin REAL,
+  loocv_accuracy REAL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_face_model_snapshots_created
+  ON face_model_snapshots (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_face_model_snapshots_version
+  ON face_model_snapshots (sync_version DESC);
 
 INSERT INTO allowed_emails (email, role, note, added_by_email)
 VALUES ('gabrielseto@student.ub.ac.id', 'admin', 'Primary project administrator', 'system')

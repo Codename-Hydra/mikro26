@@ -49,13 +49,14 @@ Schema source: [`mnm-portal/schema.sql`](../mnm-portal/schema.sql) and runtime i
 | `env_readings` | Time-series DHT (`temp_c`, `humidity_pct`, `dht_ok`, `dht_status`) and LDR (`light_pct`, `ldr_voltage`, `ldr_raw`, `ldr_ok`) samples |
 | `pir_events` | Edge-triggered PIR motion state transitions (`motion`, `raw`, `device_ts_ms`, `recorded_at`) |
 | `audit_logs` | Logins, rejected attempts, whitelist changes, servo movements, and face curation actions |
-| `face_people` | Unique named people (`name`, `note`, weighted `centroid`, adaptive `match_threshold`, `cover_sample_id`) |
+| `face_people` | Unique named people (`name`, `note`, weighted `centroid`, adaptive `match_threshold`, manual `threshold_override`, `cover_sample_id`) |
 | `face_groups` | Jetson-grouped visitor clusters (`display_number`, `status` `unidentified`/`identified`/`dismissed`, `centroid`) |
-| `face_samples` | 512-d ArcFace embeddings, `det_score`, `match_cosine`, `match_confidence`, `quality_score`, JPEG filename (`/var/lib/mnm-faces`) |
+| `face_samples` | 512-d ArcFace embeddings, `det_score`, `match_cosine`, `match_confidence`, `quality_score`, `source` (`camera` / `admin_upload`), JPEG filename (`/var/lib/mnm-faces`) |
 | `face_sightings` | Presence timeline (`first_seen_at`, `last_seen_at`, `frame_count`, avg/peak detection & match confidence) |
 | `face_negative_examples` | Admin-rejected face embeddings ("doesn't belong here") used for hard-negative suppression and threshold calibration |
 | `face_false_positives` | Admin-discarded non-face detections (`embedding`, `bbox_norm`) suppressed by Jetson |
 | `face_sync_meta` | Monotonic model `version` counter and `last_jetson_heartbeat_at` |
+| `face_model_snapshots` | Historical model checkpoints per `sync_version` (`people_count`, `active_sample_count`, `verified_sample_count`, `avg_intra_cosine`, `avg_inter_cosine`, `min_inter_margin`, `loocv_accuracy`) |
 
 ---
 
@@ -91,6 +92,12 @@ Collector service ([`jetson/scripts/jetson-opencr-telemetry.py`](../jetson/scrip
   - Split/remove a misplaced face from a group or person (`action: "split"`), reassign a crop directly between a group or named person and another named person (`action: "move"`, recording a hard negative against the previous identity and a verified prototype on the target), discard false positives (`action: "discard"`), or neutrally delete a crop (`action: "remove"`) to clean gallery clutter and update cover/counts without adding hard negatives, false positives, or bumping `face_sync_meta.version`.
   - Name a group (unique person name independent of portal `users`) or merge into an existing person, retroactively labeling historical sightings.
   - Every admin verification or curation recomputes multi-prototype representations (up to 16 diverse embeddings/person), logs hard negatives (`face_negative_examples`), updates adaptive `match_threshold`, and bumps `face_sync_meta.version` so Jetson hot-reloads within `15s`.
+- **Admin AI Model Details (`AI Model` tab, `/api/admin/model/{overview,test,train,actions}`):**
+  - **Progression Over Time:** ECharts visualizations of live recognition rate, match/detection confidence, cumulative knowledge-base growth, `face_model_snapshots` version checkpoints, and recent learning audit events.
+  - **Test Recognition (`POST /api/admin/model/test`):** Admin photo sandbox powered on-demand by VPS CPU ONNX subprocess [`mnm-portal/scripts/face_infer.py`](../mnm-portal/scripts/face_infer.py) (`/opt/mnm-face-venv` + `/var/lib/mnm-face-models/{det_500m.onnx,w600k_mbf.onnx}`) wrapped by a single-flight mutex in [`mnm-portal/src/lib/face-infer.ts`](../mnm-portal/src/lib/face-infer.ts). Renders bounding boxes, 5 facial landmarks, 112×112 affine-aligned inputs, quality gate checks, top-K cosine rankings, hard-negative vetoes, 64-bin 512-d embedding strips, and 2D PCA coordinates without modifying DB state.
+  - **Train Upload (`POST /api/admin/model/train`):** Multi-photo extraction + face selection to enroll admin-verified crops (`source='admin_upload'`, 2.5× centroid weight) into an existing or newly created person, bumping `face_sync_meta.version` and logging a `face_model_snapshots` checkpoint.
+  - **Neural Architecture Explorer:** Interactive end-to-end pipeline diagram, live ONNX graph/layer explorer (`det_500m.onnx` SCRFD-500M and `w600k_mbf.onnx` ArcFace MobileFaceNet), operator & stage parameter charts, and interactive scoring + `cosineToConfidence()` curve simulator.
+  - **Embedding Space & Health Diagnostics:** Interactive 2D PCA cluster plot (samples, prototypes, centroids, unidentified groups, plus tested upload faces), pairwise identity cosine similarity matrix, Leave-One-Out Cross-Validation (LOOCV) confusion matrix + hardest crops gallery, per-person threshold tuning (`threshold_override` via `POST /api/admin/model/actions`), `Recompute All`, and JSON report export.
 - **Service Isolation:** Runs under dedicated user `mnmportal`, database `mnmportal`, Nginx `127.0.0.1:3051`, Next.js `127.0.0.1:3052`, and restricted sudoers [`vps/sudoers/mnm-portal`](../vps/sudoers/mnm-portal) permitting only `vpn-helper.sh cctv-*` commands.
 
 ---

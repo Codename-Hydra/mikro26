@@ -194,6 +194,32 @@ CREATE TABLE IF NOT EXISTS face_sync_meta (
 INSERT INTO face_sync_meta (id, version)
 VALUES (1, 1)
 ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE face_samples ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'camera';
+ALTER TABLE face_people ADD COLUMN IF NOT EXISTS threshold_override REAL;
+
+CREATE TABLE IF NOT EXISTS face_model_snapshots (
+  id BIGSERIAL PRIMARY KEY,
+  sync_version BIGINT NOT NULL,
+  trigger_event TEXT NOT NULL,
+  people_count INTEGER NOT NULL,
+  unidentified_group_count INTEGER NOT NULL,
+  active_sample_count INTEGER NOT NULL,
+  verified_sample_count INTEGER NOT NULL,
+  negative_count INTEGER NOT NULL,
+  false_positive_count INTEGER NOT NULL,
+  avg_threshold REAL,
+  avg_intra_cosine REAL,
+  avg_inter_cosine REAL,
+  min_inter_margin REAL,
+  loocv_accuracy REAL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_face_model_snapshots_created
+  ON face_model_snapshots (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_face_model_snapshots_version
+  ON face_model_snapshots (sync_version DESC);
 `;
 
 export async function ensureSchema(): Promise<void> {

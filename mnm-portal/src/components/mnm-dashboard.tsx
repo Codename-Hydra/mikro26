@@ -8,9 +8,16 @@ import { CctvPanel } from "./cctv-panel";
 import { EnvironmentPanel } from "./environment-panel";
 import { FacesAdminPanel } from "./faces-admin-panel";
 import { FacesDashboardPanel } from "./faces-dashboard-panel";
+import { ModelDetailsPanel } from "./model-details-panel";
 import { WhitelistPanel } from "./whitelist-panel";
 
-type DashboardTab = "cctv" | "environment" | "faces" | "faces-admin" | "whitelist";
+type DashboardTab =
+  | "cctv"
+  | "environment"
+  | "faces"
+  | "faces-admin"
+  | "model"
+  | "whitelist";
 
 export function MnmDashboard({ user }: { user: AuthUser }) {
   const [tab, setTab] = useState<DashboardTab>("cctv");
@@ -39,6 +46,7 @@ export function MnmDashboard({ user }: { user: AuthUser }) {
             ...(user.role === "admin"
               ? [
                   { value: "faces-admin", label: "Face Management" },
+                  { value: "model", label: "AI Model" },
                   { value: "whitelist", label: "Whitelist Management" },
                 ]
               : []),
@@ -49,6 +57,7 @@ export function MnmDashboard({ user }: { user: AuthUser }) {
         {tab === "environment" && <EnvironmentPanel />}
         {tab === "faces" && <FacesDashboardPanel />}
         {tab === "faces-admin" && user.role === "admin" && <FacesAdminPanel />}
+        {tab === "model" && user.role === "admin" && <ModelDetailsPanel />}
         {tab === "whitelist" && user.role === "admin" && (
           <WhitelistPanel currentUserEmail={user.email} />
         )}

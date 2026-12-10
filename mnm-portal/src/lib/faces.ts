@@ -116,6 +116,65 @@ export function cosineToConfidence(
   return Number(Math.max(0, Math.min(1, conf)).toFixed(4));
 }
 
+export function bboxIou(a: readonly number[], b: readonly number[]): number {
+  if (a.length < 4 || b.length < 4) return 0;
+  const ix1 = Math.max(a[0], b[0]);
+  const iy1 = Math.max(a[1], b[1]);
+  const ix2 = Math.min(a[2], b[2]);
+  const iy2 = Math.min(a[3], b[3]);
+  const iw = Math.max(0, ix2 - ix1);
+  const ih = Math.max(0, iy2 - iy1);
+  const inter = iw * ih;
+  if (inter <= 0) return 0;
+  const areaA = Math.max(0, a[2] - a[0]) * Math.max(0, a[3] - a[1]);
+  const areaB = Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+  const union = areaA + areaB - inter;
+  return union > 1e-9 ? inter / union : 0;
+}
+
+export function computeEmbeddingBins64(vec: readonly number[] | null): number[] {
+  if (!vec || vec.length < 64) return [];
+  const step = Math.floor(vec.length / 64);
+  const bins: number[] = [];
+  for (let i = 0; i < 64; i += 1) {
+    let sum = 0;
+    const start = i * step;
+    for (let j = 0; j < step; j += 1) {
+      sum += Number.isFinite(vec[start + j]) ? vec[start + j] : 0;
+    }
+    bins.push(Number((sum / step).toFixed(5)));
+  }
+  return bins;
+}
+
+export function computeAutoMatchThreshold(params: {
+  centroid: readonly number[] | null;
+  prototypes: ReadonlyArray<readonly number[]>;
+  negatives: ReadonlyArray<readonly number[]>;
+  verifiedCount: number;
+}): number {
+  const { centroid, prototypes, negatives, verifiedCount } = params;
+  let maxNegProtoSim = 0;
+  for (const neg of negatives) {
+    if (centroid) {
+      const cSim = dotVec(neg, centroid);
+      if (cSim > maxNegProtoSim) maxNegProtoSim = cSim;
+    }
+    for (const proto of prototypes) {
+      const pSim = dotVec(neg, proto);
+      if (pSim > maxNegProtoSim) maxNegProtoSim = pSim;
+    }
+  }
+
+  let matchThreshold = DEFAULT_MATCH_THRESHOLD;
+  if (negatives.length > 0 && maxNegProtoSim >= 0.36) {
+    matchThreshold = Math.min(0.62, Math.max(DEFAULT_MATCH_THRESHOLD, maxNegProtoSim + 0.06));
+  } else if (negatives.length === 0 && verifiedCount >= 5) {
+    matchThreshold = 0.4;
+  }
+  return Number(matchThreshold.toFixed(3));
+}
+
 export function scoreAgainstIdentity(params: {
   query: readonly number[];
   centroid: readonly number[] | null;
@@ -264,8 +323,11 @@ export async function recomputeGroupModel(client: PoolClient, groupId: string): 
 }
 
 export async function recomputePersonModel(client: PoolClient, personId: string): Promise<void> {
-  const personRes = await client.query<{ cover_sample_id: string | null }>(
-    `SELECT cover_sample_id FROM face_people WHERE id = $1 LIMIT 1`,
+  const personRes = await client.query<{
+    cover_sample_id: string | null;
+    threshold_override: number | null;
+  }>(
+    `SELECT cover_sample_id, threshold_override FROM face_people WHERE id = $1 LIMIT 1`,
     [personId]
   );
   const person = personRes.rows[0];
@@ -317,25 +379,17 @@ export async function recomputePersonModel(client: PoolClient, personId: string)
     16
   );
 
-  let maxNegProtoSim = 0;
-  for (const neg of negatives) {
-    if (centroid) {
-      const cSim = dotVec(neg.embedding, centroid);
-      if (cSim > maxNegProtoSim) maxNegProtoSim = cSim;
-    }
-    for (const proto of prototypes) {
-      const pSim = dotVec(neg.embedding, proto);
-      if (pSim > maxNegProtoSim) maxNegProtoSim = pSim;
-    }
-  }
+  const autoThreshold = computeAutoMatchThreshold({
+    centroid,
+    prototypes,
+    negatives: negatives.map((n) => n.embedding),
+    verifiedCount,
+  });
 
-  let matchThreshold = DEFAULT_MATCH_THRESHOLD;
-  if (negatives.length > 0 && maxNegProtoSim >= 0.36) {
-    matchThreshold = Math.min(0.62, Math.max(DEFAULT_MATCH_THRESHOLD, maxNegProtoSim + 0.06));
-  } else if (negatives.length === 0 && verifiedCount >= 5) {
-    matchThreshold = 0.4;
-  }
-  matchThreshold = Number(matchThreshold.toFixed(3));
+  const matchThreshold =
+    person.threshold_override !== null && Number.isFinite(person.threshold_override)
+      ? Number(Math.min(0.8, Math.max(0.25, person.threshold_override)).toFixed(3))
+      : autoThreshold;
 
   const stillHasCover =
     person.cover_sample_id && samples.some((s) => s.id === person.cover_sample_id);
