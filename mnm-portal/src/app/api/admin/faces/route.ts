@@ -93,7 +93,7 @@ export async function GET() {
               det_score, match_cosine, match_confidence, quality_score, captured_at
        FROM face_samples
        WHERE status = 'active'
-       ORDER BY COALESCE(match_confidence, 1.0) ASC, captured_at DESC`
+       ORDER BY admin_verified ASC, COALESCE(match_confidence, 1.0) ASC, captured_at DESC`
     ),
     query<NegativeRow>(
       `SELECT target_person_id, embedding
@@ -151,11 +151,17 @@ export async function GET() {
   const meta = metaRes.rows[0];
   const lastHeartbeatAt = meta?.last_jetson_heartbeat_at ?? null;
 
+  const unverifiedClassifiedCount = personModels.reduce(
+    (sum, pm) => sum + pm.samples.filter((s) => !s.admin_verified).length,
+    0
+  );
+
   return NextResponse.json({
     syncVersion: Number(meta?.version ?? 1),
     engineOnline: Boolean(lastHeartbeatAt && nowMs - lastHeartbeatAt.getTime() <= 45_000),
     lastHeartbeatAt: lastHeartbeatAt ? lastHeartbeatAt.toISOString() : null,
     falsePositiveCount: Number(fpCountRes.rows[0]?.total ?? 0),
+    unverifiedClassifiedCount,
     unidentifiedGroups: groupsRes.rows.map((g) => {
       const gSamples = samplesByGroup.get(g.id) ?? [];
       let suggestedPerson: {
@@ -211,28 +217,32 @@ export async function GET() {
         })),
       };
     }),
-    people: personModels.map(({ row, samples }) => ({
-      id: row.id,
-      name: row.name,
-      note: row.note,
-      coverSampleId: row.cover_sample_id,
-      matchThreshold: row.match_threshold,
-      verifiedSampleCount: row.verified_sample_count,
-      sampleCount: samples.length,
-      negativeCount: Number(row.negative_count),
-      sightingCount: Number(row.sighting_count),
-      lastSeenAt: row.last_seen_at ? row.last_seen_at.toISOString() : null,
-      createdAt: row.created_at.toISOString(),
-      updatedAt: row.updated_at.toISOString(),
-      samples: samples.map((s) => ({
-        id: s.id,
-        detScore: s.det_score,
-        matchCosine: s.match_cosine,
-        matchConfidence: s.match_confidence,
-        qualityScore: s.quality_score,
-        adminVerified: s.admin_verified,
-        capturedAt: s.captured_at.toISOString(),
-      })),
-    })),
+    people: personModels.map(({ row, samples }) => {
+      const unverifiedSampleCount = samples.filter((s) => !s.admin_verified).length;
+      return {
+        id: row.id,
+        name: row.name,
+        note: row.note,
+        coverSampleId: row.cover_sample_id,
+        matchThreshold: row.match_threshold,
+        verifiedSampleCount: row.verified_sample_count,
+        unverifiedSampleCount,
+        sampleCount: samples.length,
+        negativeCount: Number(row.negative_count),
+        sightingCount: Number(row.sighting_count),
+        lastSeenAt: row.last_seen_at ? row.last_seen_at.toISOString() : null,
+        createdAt: row.created_at.toISOString(),
+        updatedAt: row.updated_at.toISOString(),
+        samples: samples.map((s) => ({
+          id: s.id,
+          detScore: s.det_score,
+          matchCosine: s.match_cosine,
+          matchConfidence: s.match_confidence,
+          qualityScore: s.quality_score,
+          adminVerified: s.admin_verified,
+          capturedAt: s.captured_at.toISOString(),
+        })),
+      };
+    }),
   });
 }

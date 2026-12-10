@@ -87,9 +87,10 @@ Collector service ([`jetson/scripts/jetson-opencr-telemetry.py`](../jetson/scrip
 - **People & Sightings (`GET /api/faces/sightings`, `GET /api/faces/samples/[id]/image`):** Available to all whitelisted `@student.ub.ac.id` users. Displays both named people and unidentified visitor groups (`Unidentified #N`) with snapshots, presence badges, duration, **Detection Confidence (`Det %`)**, and **Classification Confidence (`Match %`)**.
 - **Admin Face Management & Continuous Learning (`/api/admin/faces/**`):**
   - View unidentified face groups with lowest-confidence outlier crops highlighted and AI merge suggestions surfaced automatically.
-  - Split/remove a misplaced face from a group or person (`action: "split"`), move a crop to a named person (`action: "move"`), or discard false positives (`action: "discard"`).
+  - Review Jetson's auto-classified crops for named people in the **Verify Classified** queue or **Named People** tab (`action: "verify"` / `"unverify"`, plus one-click bulk verification via `verifyAllUnverified: true` on `PATCH /api/admin/faces/people/[id]`), promoting confirmed crops to 2.5× centroid weight, priority diverse prototypes (up to 16), and eviction protection at the 40-sample cap.
+  - Split/remove a misplaced face from a group or person (`action: "split"`), reassign a crop directly between a group or named person and another named person (`action: "move"`, recording a hard negative against the previous identity and a verified prototype on the target), or discard false positives (`action: "discard"`).
   - Name a group (unique person name independent of portal `users`) or merge into an existing person, retroactively labeling historical sightings.
-  - Every admin curation recomputes multi-prototype representations (up to 16 diverse embeddings/person), logs hard negatives (`face_negative_examples`), updates adaptive `match_threshold`, and bumps `face_sync_meta.version` so Jetson hot-reloads within `15s`.
+  - Every admin verification or curation recomputes multi-prototype representations (up to 16 diverse embeddings/person), logs hard negatives (`face_negative_examples`), updates adaptive `match_threshold`, and bumps `face_sync_meta.version` so Jetson hot-reloads within `15s`.
 - **Service Isolation:** Runs under dedicated user `mnmportal`, database `mnmportal`, Nginx `127.0.0.1:3051`, Next.js `127.0.0.1:3052`, and restricted sudoers [`vps/sudoers/mnm-portal`](../vps/sudoers/mnm-portal) permitting only `vpn-helper.sh cctv-*` commands.
 
 ---

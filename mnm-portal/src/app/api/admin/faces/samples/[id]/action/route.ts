@@ -13,6 +13,8 @@ import {
 } from "@/lib/faces";
 
 const BodySchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("verify") }),
+  z.object({ action: z.literal("unverify") }),
   z.object({ action: z.literal("split") }),
   z.object({ action: z.literal("discard") }),
   z.object({ action: z.literal("move"), targetPersonId: z.string().uuid() }),
@@ -23,6 +25,7 @@ interface SampleRow {
   group_id: string | null;
   person_id: string | null;
   status: string;
+  admin_verified: boolean;
   embedding: number[];
   bbox_norm: number[] | null;
   captured_at: Date;
@@ -50,7 +53,7 @@ export async function POST(
   try {
     const result = await withTransaction(async (client) => {
       const sampleRes = await client.query<SampleRow>(
-        `SELECT id, group_id, person_id, status, embedding, bbox_norm, captured_at
+        `SELECT id, group_id, person_id, status, admin_verified, embedding, bbox_norm, captured_at
          FROM face_samples
          WHERE id = $1
          LIMIT 1
@@ -64,6 +67,78 @@ export async function POST(
 
       const oldGroupId = sample.group_id;
       const oldPersonId = sample.person_id;
+
+      if (parsed.data.action === "verify" || parsed.data.action === "unverify") {
+        if (!oldPersonId) {
+          return {
+            status: 400 as const,
+            error: "Only face samples assigned to a named person can be verified.",
+          };
+        }
+
+        const wantVerified = parsed.data.action === "verify";
+        if (wantVerified) {
+          await client.query(
+            `DELETE FROM face_negative_examples
+             WHERE target_person_id = $1 AND sample_id = $2`,
+            [oldPersonId, sample.id]
+          );
+        }
+
+        const changed = sample.admin_verified !== wantVerified;
+        let syncVersion: number;
+        if (changed) {
+          await client.query(
+            `UPDATE face_samples
+             SET admin_verified = $1
+             WHERE id = $2`,
+            [wantVerified, sample.id]
+          );
+          await recomputePersonModel(client, oldPersonId);
+          syncVersion = await bumpFaceSyncVersion(client);
+        } else {
+          const verRes = await client.query<{ version: string }>(
+            `SELECT version::text FROM face_sync_meta WHERE id = 1 LIMIT 1`
+          );
+          syncVersion = Number(verRes.rows[0]?.version ?? 1);
+        }
+
+        const personRes = await client.query<{
+          name: string;
+          verified_sample_count: number;
+          match_threshold: number;
+        }>(
+          `SELECT name, verified_sample_count, match_threshold
+           FROM face_people
+           WHERE id = $1
+           LIMIT 1`,
+          [oldPersonId]
+        );
+        const pRow = personRes.rows[0];
+
+        if (parsed.data.action === "verify") {
+          return {
+            status: 200 as const,
+            action: "verify" as const,
+            personId: oldPersonId,
+            personName: pRow?.name ?? "Person",
+            verifiedSampleCount: pRow?.verified_sample_count ?? 0,
+            matchThreshold: pRow?.match_threshold ?? 0.42,
+            alreadyVerified: !changed,
+            syncVersion,
+          };
+        }
+
+        return {
+          status: 200 as const,
+          action: "unverify" as const,
+          personId: oldPersonId,
+          personName: pRow?.name ?? "Person",
+          verifiedSampleCount: pRow?.verified_sample_count ?? 0,
+          matchThreshold: pRow?.match_threshold ?? 0.42,
+          syncVersion,
+        };
+      }
 
       if (parsed.data.action === "split") {
         // Teach hard-negative against whichever identity this face didn't belong to.
@@ -170,6 +245,12 @@ export async function POST(
           `UPDATE face_sightings
            SET person_id = $1
            WHERE sample_id = $2`,
+          [targetId, sample.id]
+        );
+
+        await client.query(
+          `DELETE FROM face_negative_examples
+           WHERE target_person_id = $1 AND sample_id = $2`,
           [targetId, sample.id]
         );
 

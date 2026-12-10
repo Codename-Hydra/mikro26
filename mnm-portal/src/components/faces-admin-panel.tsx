@@ -65,6 +65,7 @@ interface NamedPersonAdmin {
   coverSampleId: string | null;
   matchThreshold: number;
   verifiedSampleCount: number;
+  unverifiedSampleCount: number;
   sampleCount: number;
   negativeCount: number;
   sightingCount: number;
@@ -79,6 +80,7 @@ interface AdminFacesResponse {
   engineOnline: boolean;
   lastHeartbeatAt: string | null;
   falsePositiveCount: number;
+  unverifiedClassifiedCount: number;
   unidentifiedGroups: UnidentifiedGroupAdmin[];
   people: NamedPersonAdmin[];
 }
@@ -92,8 +94,9 @@ export function FacesAdminPanel() {
   const toast = useKumoToastManager();
   const toastRef = useRef(toast);
   toastRef.current = toast;
+  const hasAutoPickedTabRef = useRef(false);
 
-  const [subTab, setSubTab] = useState<"unidentified" | "people">("unidentified");
+  const [subTab, setSubTab] = useState<"unidentified" | "verify" | "people">("unidentified");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [data, setData] = useState<AdminFacesResponse | null>(null);
@@ -107,6 +110,7 @@ export function FacesAdminPanel() {
   const [moveSampleTarget, setMoveSampleTarget] = useState<{
     sampleId: string;
     fromLabel: string;
+    fromPersonId?: string;
   } | null>(null);
   const [moveTargetPersonId, setMoveTargetPersonId] = useState<string>("");
 
@@ -129,6 +133,12 @@ export function FacesAdminPanel() {
         throw new Error(json.error || "Failed to load face curation data.");
       }
       setData(json);
+      if (!hasAutoPickedTabRef.current) {
+        hasAutoPickedTabRef.current = true;
+        if (json.unidentifiedGroups.length === 0 && json.unverifiedClassifiedCount > 0) {
+          setSubTab("verify");
+        }
+      }
     } catch (err) {
       if (!silent) {
         toastRef.current.add({
@@ -156,6 +166,17 @@ export function FacesAdminPanel() {
     }
     return map;
   }, [data?.people]);
+
+  const moveSelectItems = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of data?.people ?? []) {
+      if (moveSampleTarget?.fromPersonId && p.id === moveSampleTarget.fromPersonId) {
+        continue;
+      }
+      map[p.id] = p.note ? `${p.name} (${p.note})` : p.name;
+    }
+    return map;
+  }, [data?.people, moveSampleTarget?.fromPersonId]);
 
   const handleIdentifyNew = async (group: UnidentifiedGroupAdmin, e: React.FormEvent) => {
     e.preventDefault();
@@ -270,10 +291,10 @@ export function FacesAdminPanel() {
 
   const handleSampleAction = async (
     sampleId: string,
-    action: "split" | "discard" | "move",
+    action: "verify" | "unverify" | "split" | "discard" | "move",
     targetPersonId?: string
   ) => {
-    setBusyKey(`sample-${sampleId}`);
+    setBusyKey(`sample-${sampleId}-${action}`);
     try {
       const res = await fetch(`/api/admin/faces/samples/${sampleId}/action`, {
         method: "POST",
@@ -286,21 +307,38 @@ export function FacesAdminPanel() {
         error?: string;
         syncVersion?: number;
         targetName?: string;
+        personName?: string;
+        verifiedSampleCount?: number;
+        matchThreshold?: number;
       };
       if (!res.ok) {
         throw new Error(json.error || "Failed to curate face sample.");
       }
 
-      toastRef.current.add({
-        title:
-          action === "split"
-            ? "Face Split & Hard-Negative Learned"
-            : action === "move"
-              ? `Moved to ${json.targetName ?? "Person"}`
-              : "False Positive Suppressed",
-        description: `Model updated and queued for Jetson hot-sync (sync v${json.syncVersion}).`,
-        variant: "success",
-      });
+      if (action === "verify") {
+        toastRef.current.add({
+          title: "Face Verified & Learned",
+          description: `${json.personName ?? "Person"} now has ${json.verifiedSampleCount ?? 0} verified prototypes (threshold ${(json.matchThreshold ?? 0.42).toFixed(2)}, sync v${json.syncVersion}). Jetson hot-syncs within 15s.`,
+          variant: "success",
+        });
+      } else if (action === "unverify") {
+        toastRef.current.add({
+          title: "Verification Removed",
+          description: `Returned to unverified auto-matches and recomputed model (sync v${json.syncVersion}).`,
+          variant: "info",
+        });
+      } else {
+        toastRef.current.add({
+          title:
+            action === "split"
+              ? "Face Split & Hard-Negative Learned"
+              : action === "move"
+                ? `Moved to ${json.targetName ?? "Person"}`
+                : "False Positive Suppressed",
+          description: `Model updated and queued for Jetson hot-sync (sync v${json.syncVersion}).`,
+          variant: "success",
+        });
+      }
       if (action === "move") {
         setMoveSampleTarget(null);
       }
@@ -309,6 +347,42 @@ export function FacesAdminPanel() {
       toastRef.current.add({
         title: "Sample update failed",
         description: err instanceof Error ? err.message : "Could not update face sample.",
+        variant: "error",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleVerifyAllForPerson = async (person: NamedPersonAdmin) => {
+    setBusyKey(`verify-all-${person.id}`);
+    try {
+      const res = await fetch(`/api/admin/faces/people/${person.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ verifyAllUnverified: true }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        verifiedNowCount?: number;
+        verifiedSampleCount?: number;
+        matchThreshold?: number;
+        syncVersion?: number;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to verify face crops.");
+      }
+
+      toastRef.current.add({
+        title: `Verified ${json.verifiedNowCount ?? person.unverifiedSampleCount} Crops`,
+        description: `${person.name} now has ${json.verifiedSampleCount ?? 0} verified prototypes (threshold ${(json.matchThreshold ?? person.matchThreshold).toFixed(2)}, sync v${json.syncVersion}). Jetson hot-syncs within 15s.`,
+        variant: "success",
+      });
+      await loadData(true);
+    } catch (err) {
+      toastRef.current.add({
+        title: "Bulk verification failed",
+        description: err instanceof Error ? err.message : "Could not verify face crops.",
         variant: "error",
       });
     } finally {
@@ -404,6 +478,10 @@ export function FacesAdminPanel() {
 
   const groups = data?.unidentifiedGroups ?? [];
   const people = data?.people ?? [];
+  const unverifiedTotal =
+    data?.unverifiedClassifiedCount ??
+    people.reduce((sum, p) => sum + (p.unverifiedSampleCount ?? 0), 0);
+  const peopleWithUnverified = people.filter((p) => (p.unverifiedSampleCount ?? 0) > 0);
 
   return (
     <div className="space-y-6">
@@ -424,6 +502,13 @@ export function FacesAdminPanel() {
           <Badge variant={groups.length > 0 ? "primary" : "outline"}>
             {groups.length} Unidentified Groups
           </Badge>
+          {unverifiedTotal > 0 ? (
+            <Badge variant="warning">{unverifiedTotal} Auto-Matches To Verify</Badge>
+          ) : (
+            people.length > 0 && (
+              <Badge variant="success">All Classified Crops Verified</Badge>
+            )
+          )}
           <Badge variant="outline">
             {data?.falsePositiveCount ?? 0} False Positives Suppressed
           </Badge>
@@ -434,9 +519,10 @@ export function FacesAdminPanel() {
             variant="segmented"
             size="sm"
             value={subTab}
-            onValueChange={(v) => setSubTab(v as "unidentified" | "people")}
+            onValueChange={(v) => setSubTab(v as "unidentified" | "verify" | "people")}
             tabs={[
               { value: "unidentified", label: `Unidentified (${groups.length})` },
+              { value: "verify", label: `Verify Classified (${unverifiedTotal})` },
               { value: "people", label: `Named People (${people.length})` },
             ]}
           />
@@ -532,7 +618,6 @@ export function FacesAdminPanel() {
                       {group.samples.map((sample) => {
                         const borderline =
                           sample.matchConfidence !== null && sample.matchConfidence < 0.65;
-                        const isBusy = busyKey === `sample-${sample.id}`;
                         return (
                           <div
                             key={sample.id}
@@ -582,7 +667,7 @@ export function FacesAdminPanel() {
                                 size="xs"
                                 variant="secondary"
                                 title="Doesn't belong here: split to new group & teach negative"
-                                loading={isBusy}
+                                loading={busyKey === `sample-${sample.id}-split`}
                                 disabled={busyKey !== null || group.sampleCount <= 1}
                                 onClick={() => void handleSampleAction(sample.id, "split")}
                               >
@@ -607,7 +692,7 @@ export function FacesAdminPanel() {
                                 size="xs"
                                 variant="secondary-destructive"
                                 title="Not a face / false positive"
-                                loading={isBusy}
+                                loading={busyKey === `sample-${sample.id}-discard`}
                                 disabled={busyKey !== null}
                                 onClick={() => void handleSampleAction(sample.id, "discard")}
                               >
@@ -700,6 +785,190 @@ export function FacesAdminPanel() {
             })}
           </div>
         )
+      ) : subTab === "verify" ? (
+        peopleWithUnverified.length === 0 ? (
+          <LayerCard>
+            <Empty
+              icon={<UserCheckIcon size={36} />}
+              title="All classified faces are verified"
+              description="When Jetson automatically classifies new angles or lighting for named people, they appear here for manual verification to strengthen the model."
+            />
+          </LayerCard>
+        ) : (
+          <div className="space-y-5">
+            <Banner
+              variant="default"
+              icon={<SparkleIcon weight="fill" />}
+              title="Strengthen Recognition With Manual Verification"
+              description="Confirming an auto-classified crop promotes it to a 2.5×-weighted protected prototype and hot-syncs to Jetson within 15s. Use Move or Not Me if Jetson misclassified someone."
+            />
+            {peopleWithUnverified.map((person) => {
+              const unverifiedSamples = person.samples.filter((s) => !s.adminVerified);
+              return (
+                <LayerCard key={person.id}>
+                  <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="size-9 overflow-hidden rounded-lg border border-kumo-hairline bg-kumo-base flex items-center justify-center">
+                        {person.coverSampleId ? (
+                          <img
+                            src={`/api/faces/samples/${person.coverSampleId}/image`}
+                            alt={person.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <UserFocusIcon size={18} className="text-kumo-subtle" />
+                        )}
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-kumo-strong">
+                            {person.name}
+                          </span>
+                          {person.note && (
+                            <span className="text-xs text-kumo-subtle">· {person.note}</span>
+                          )}
+                          <Badge variant="warning">
+                            {person.unverifiedSampleCount} pending verification
+                          </Badge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-kumo-subtle">
+                          <span>{person.verifiedSampleCount} verified prototypes</span>
+                          <span>· threshold {person.matchThreshold.toFixed(2)}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={busyKey === `verify-all-${person.id}`}
+                      disabled={busyKey !== null}
+                      icon={<CheckIcon size={14} weight="bold" />}
+                      onClick={() => void handleVerifyAllForPerson(person)}
+                    >
+                      Verify All ({person.unverifiedSampleCount})
+                    </Button>
+                  </LayerCard.Secondary>
+
+                  <LayerCard.Primary className="p-5">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                      {unverifiedSamples.map((sample) => {
+                        const borderline =
+                          sample.matchConfidence !== null && sample.matchConfidence < 0.7;
+                        return (
+                          <div
+                            key={sample.id}
+                            className={`rounded-lg border p-2 space-y-2 ${
+                              borderline
+                                ? "border-amber-500/70 bg-amber-500/5"
+                                : "border-kumo-hairline bg-kumo-elevated"
+                            }`}
+                          >
+                            <div className="relative aspect-square overflow-hidden rounded-md bg-black/20">
+                              <img
+                                src={`/api/faces/samples/${sample.id}/image`}
+                                alt={person.name}
+                                className="h-full w-full object-cover"
+                              />
+                              {borderline && (
+                                <span className="absolute top-1 left-1 rounded bg-amber-600/90 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                  Borderline?
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="space-y-1 text-[10px]">
+                              <div className="flex items-center justify-between gap-1 font-mono">
+                                <Badge variant="info">Det {fmtPct(sample.detScore)}</Badge>
+                                <Badge
+                                  variant={
+                                    sample.matchConfidence === null
+                                      ? "outline"
+                                      : borderline
+                                        ? "warning"
+                                        : sample.matchConfidence >= 0.8
+                                          ? "success"
+                                          : "info"
+                                  }
+                                >
+                                  Match {fmtPct(sample.matchConfidence)}
+                                </Badge>
+                              </div>
+                              <div className="flex items-center justify-between gap-1 text-kumo-subtle">
+                                <span className="truncate">
+                                  {formatDateTimeWithSeconds(sample.capturedAt)}
+                                </span>
+                                {sample.matchCosine !== null && (
+                                  <span className="shrink-0 font-mono">
+                                    cos {sample.matchCosine.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <Button
+                                size="xs"
+                                variant="primary"
+                                className="w-full"
+                                title="Confirm this classification & promote to 2.5× protected prototype"
+                                icon={<CheckIcon size={12} weight="bold" />}
+                                loading={busyKey === `sample-${sample.id}-verify`}
+                                disabled={busyKey !== null}
+                                onClick={() => void handleSampleAction(sample.id, "verify")}
+                              >
+                                Verify
+                              </Button>
+                              <div className="grid grid-cols-3 gap-1">
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Reassign to another named person & teach negative here"
+                                  disabled={busyKey !== null || people.length <= 1}
+                                  onClick={() => {
+                                    const firstOther = people.find((p) => p.id !== person.id);
+                                    setMoveTargetPersonId(firstOther?.id ?? "");
+                                    setMoveSampleTarget({
+                                      sampleId: sample.id,
+                                      fromLabel: person.name,
+                                      fromPersonId: person.id,
+                                    });
+                                  }}
+                                >
+                                  Move
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Doesn't belong to this person: split & teach hard negative"
+                                  loading={busyKey === `sample-${sample.id}-split`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "split")}
+                                >
+                                  Not Me
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary-destructive"
+                                  title="Discard false positive"
+                                  loading={busyKey === `sample-${sample.id}-discard`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "discard")}
+                                >
+                                  Drop
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </LayerCard.Primary>
+                </LayerCard>
+              );
+            })}
+          </div>
+        )
       ) : people.length === 0 ? (
         <LayerCard>
           <Empty
@@ -733,6 +1002,11 @@ export function FacesAdminPanel() {
                       {person.note && (
                         <span className="text-xs text-kumo-subtle">· {person.note}</span>
                       )}
+                      {person.unverifiedSampleCount > 0 && (
+                        <Badge variant="warning">
+                          {person.unverifiedSampleCount} unverified
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-kumo-subtle">
                       <span>{person.verifiedSampleCount} verified prototypes</span>
@@ -744,7 +1018,19 @@ export function FacesAdminPanel() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {person.unverifiedSampleCount > 0 && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={busyKey === `verify-all-${person.id}`}
+                      disabled={busyKey !== null}
+                      icon={<CheckIcon size={14} weight="bold" />}
+                      onClick={() => void handleVerifyAllForPerson(person)}
+                    >
+                      Verify All ({person.unverifiedSampleCount})
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="secondary"
@@ -776,14 +1062,15 @@ export function FacesAdminPanel() {
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
                     {person.samples.map((sample) => {
                       const isCover = person.coverSampleId === sample.id;
-                      const isBusy = busyKey === `sample-${sample.id}`;
                       return (
                         <div
                           key={sample.id}
                           className={`rounded-lg border p-2 space-y-2 ${
                             isCover
                               ? "border-kumo-brand bg-kumo-tint/40"
-                              : "border-kumo-hairline bg-kumo-elevated"
+                              : !sample.adminVerified
+                                ? "border-amber-500/50 bg-amber-500/5"
+                                : "border-kumo-hairline bg-kumo-elevated"
                           }`}
                         >
                           <div className="relative aspect-square overflow-hidden rounded-md bg-black/20">
@@ -804,46 +1091,138 @@ export function FacesAdminPanel() {
                             {sample.adminVerified ? (
                               <Badge variant="success">Verified</Badge>
                             ) : (
-                              <Badge variant="secondary">
+                              <Badge variant="warning">
                                 Match {fmtPct(sample.matchConfidence)}
                               </Badge>
                             )}
                           </div>
 
-                          <div className="text-[10px] text-kumo-subtle truncate">
-                            {formatDateTime(sample.capturedAt)}
+                          <div className="flex items-center justify-between gap-1 text-[10px] text-kumo-subtle">
+                            <span className="truncate">{formatDateTime(sample.capturedAt)}</span>
+                            {sample.matchCosine !== null && (
+                              <span className="shrink-0 font-mono">
+                                cos {sample.matchCosine.toFixed(2)}
+                              </span>
+                            )}
                           </div>
 
-                          <div className="grid grid-cols-3 gap-1">
-                            <Button
-                              size="xs"
-                              variant={isCover ? "primary" : "secondary"}
-                              disabled={isCover || busyKey !== null}
-                              onClick={() => void handleSetCover(person.id, sample.id)}
-                            >
-                              Cover
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="secondary"
-                              title="Doesn't belong to this person: split & teach hard negative"
-                              loading={isBusy}
-                              disabled={busyKey !== null}
-                              onClick={() => void handleSampleAction(sample.id, "split")}
-                            >
-                              Not Me
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="secondary-destructive"
-                              title="Discard false positive"
-                              loading={isBusy}
-                              disabled={busyKey !== null}
-                              onClick={() => void handleSampleAction(sample.id, "discard")}
-                            >
-                              Drop
-                            </Button>
-                          </div>
+                          {!sample.adminVerified ? (
+                            <div className="space-y-1">
+                              <Button
+                                size="xs"
+                                variant="primary"
+                                className="w-full"
+                                title="Verify classification & promote to 2.5× protected prototype"
+                                icon={<CheckIcon size={12} weight="bold" />}
+                                loading={busyKey === `sample-${sample.id}-verify`}
+                                disabled={busyKey !== null}
+                                onClick={() => void handleSampleAction(sample.id, "verify")}
+                              >
+                                Verify
+                              </Button>
+                              <div className="grid grid-cols-3 gap-1">
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Reassign to another named person & teach negative here"
+                                  disabled={busyKey !== null || people.length <= 1}
+                                  onClick={() => {
+                                    const firstOther = people.find((p) => p.id !== person.id);
+                                    setMoveTargetPersonId(firstOther?.id ?? "");
+                                    setMoveSampleTarget({
+                                      sampleId: sample.id,
+                                      fromLabel: person.name,
+                                      fromPersonId: person.id,
+                                    });
+                                  }}
+                                >
+                                  Move
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Doesn't belong to this person: split & teach hard negative"
+                                  loading={busyKey === `sample-${sample.id}-split`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "split")}
+                                >
+                                  Not Me
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary-destructive"
+                                  title="Discard false positive"
+                                  loading={busyKey === `sample-${sample.id}-discard`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "discard")}
+                                >
+                                  Drop
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <div className="grid grid-cols-2 gap-1">
+                                <Button
+                                  size="xs"
+                                  variant={isCover ? "primary" : "secondary"}
+                                  disabled={isCover || busyKey !== null}
+                                  onClick={() => void handleSetCover(person.id, sample.id)}
+                                >
+                                  Cover
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Return crop to unverified status"
+                                  loading={busyKey === `sample-${sample.id}-unverify`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "unverify")}
+                                >
+                                  Unverify
+                                </Button>
+                              </div>
+                              <div className="grid grid-cols-3 gap-1">
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Reassign to another named person & teach negative here"
+                                  disabled={busyKey !== null || people.length <= 1}
+                                  onClick={() => {
+                                    const firstOther = people.find((p) => p.id !== person.id);
+                                    setMoveTargetPersonId(firstOther?.id ?? "");
+                                    setMoveSampleTarget({
+                                      sampleId: sample.id,
+                                      fromLabel: person.name,
+                                      fromPersonId: person.id,
+                                    });
+                                  }}
+                                >
+                                  Move
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary"
+                                  title="Doesn't belong to this person: split & teach hard negative"
+                                  loading={busyKey === `sample-${sample.id}-split`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "split")}
+                                >
+                                  Not Me
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="secondary-destructive"
+                                  title="Discard false positive"
+                                  loading={busyKey === `sample-${sample.id}-discard`}
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleSampleAction(sample.id, "discard")}
+                                >
+                                  Drop
+                                </Button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -896,7 +1275,7 @@ export function FacesAdminPanel() {
               onValueChange={(v) => {
                 if (v) setMoveTargetPersonId(v);
               }}
-              items={peopleSelectItems}
+              items={moveSelectItems}
             />
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -909,7 +1288,9 @@ export function FacesAdminPanel() {
               </Button>
               <Button
                 variant="primary"
-                loading={Boolean(moveSampleTarget && busyKey === `sample-${moveSampleTarget.sampleId}`)}
+                loading={Boolean(
+                  moveSampleTarget && busyKey === `sample-${moveSampleTarget.sampleId}-move`
+                )}
                 disabled={!moveTargetPersonId || !moveSampleTarget}
                 icon={<UserCheckIcon size={15} />}
                 onClick={() => {

@@ -2,12 +2,18 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getRequestIp, recordAuditLog, requireAdmin } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
-import { bumpFaceSyncVersion, deleteFaceThumbnail, UUID_REGEX } from "@/lib/faces";
+import {
+  bumpFaceSyncVersion,
+  deleteFaceThumbnail,
+  recomputePersonModel,
+  UUID_REGEX,
+} from "@/lib/faces";
 
 const PatchSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   note: z.string().trim().max(160).nullable().optional(),
   coverSampleId: z.string().uuid().optional(),
+  verifyAllUnverified: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -70,19 +76,75 @@ export async function PATCH(
       }
 
       const nextNote = parsed.data.note !== undefined ? parsed.data.note : existing.note;
+      const profileFieldRequested =
+        parsed.data.name !== undefined ||
+        parsed.data.note !== undefined ||
+        parsed.data.coverSampleId !== undefined;
 
-      await client.query(
-        `UPDATE face_people
-         SET name = $1,
-             note = $2,
-             cover_sample_id = $3,
-             updated_at = NOW()
-         WHERE id = $4`,
-        [nextName, nextNote, nextCover, personId]
+      if (profileFieldRequested) {
+        await client.query(
+          `UPDATE face_people
+           SET name = $1,
+               note = $2,
+               cover_sample_id = $3,
+               updated_at = NOW()
+           WHERE id = $4`,
+          [nextName, nextNote, nextCover, personId]
+        );
+      }
+
+      let verifiedNowCount = 0;
+      if (parsed.data.verifyAllUnverified === true) {
+        const verifyRes = await client.query<{ id: string }>(
+          `UPDATE face_samples
+           SET admin_verified = TRUE
+           WHERE person_id = $1 AND status = 'active' AND admin_verified = FALSE
+           RETURNING id`,
+          [personId]
+        );
+        verifiedNowCount = verifyRes.rows.length;
+        if (verifiedNowCount > 0) {
+          await client.query(
+            `DELETE FROM face_negative_examples
+             WHERE target_person_id = $1
+               AND sample_id = ANY($2::uuid[])`,
+            [personId, verifyRes.rows.map((r) => r.id)]
+          );
+          await recomputePersonModel(client, personId);
+        }
+      }
+
+      let syncVersion: number;
+      if (profileFieldRequested || verifiedNowCount > 0) {
+        syncVersion = await bumpFaceSyncVersion(client);
+      } else {
+        const verRes = await client.query<{ version: string }>(
+          `SELECT version::text FROM face_sync_meta WHERE id = 1 LIMIT 1`
+        );
+        syncVersion = Number(verRes.rows[0]?.version ?? 1);
+      }
+
+      const updatedRes = await client.query<{
+        verified_sample_count: number;
+        match_threshold: number;
+      }>(
+        `SELECT verified_sample_count, match_threshold
+         FROM face_people
+         WHERE id = $1
+         LIMIT 1`,
+        [personId]
       );
+      const updated = updatedRes.rows[0];
 
-      const syncVersion = await bumpFaceSyncVersion(client);
-      return { status: 200 as const, name: nextName, note: nextNote, syncVersion };
+      return {
+        status: 200 as const,
+        name: nextName,
+        note: nextNote,
+        verifiedNowCount,
+        verifiedSampleCount: updated?.verified_sample_count ?? 0,
+        matchThreshold: updated?.match_threshold ?? 0.42,
+        syncVersion,
+      };
     });
 
     if ("error" in res) {
@@ -92,7 +154,9 @@ export async function PATCH(
     const ip = await getRequestIp();
     await recordAuditLog({
       actorUserId: admin.id,
-      action: "face_person_updated",
+      action: parsed.data.verifyAllUnverified
+        ? "face_person_samples_verified_all"
+        : "face_person_updated",
       targetType: "face_person",
       targetId: personId,
       metadata: res,
