@@ -19,9 +19,10 @@ Internet / Student Browser
             └── Raspberry Pi Servo API (ZeroTier `:8765`, GPIO18)
 
 Jetson Orin Nano (`192.168.1.122`, user `usr1`)
-  -> `/dev/ttyACM0` (ROBOTIS OpenCR `0483:5740` @ `115200` 8N1)
-  -> `jetson-opencr-telemetry.service` (`/home/usr1/.local/bin/jetson-opencr-telemetry.py`)
-  -> HTTPS `POST https://mnm.gabrielseto.dev/api/telemetry/ingest` (Bearer token)
+  ├── `/dev/ttyACM0` -> `jetson-opencr-telemetry.service` -> `POST /api/telemetry/ingest`
+  └── `/dev/shm/jetson-cam-latest.jpg` (2 fps pre-OSD FFmpeg tee)
+        -> `jetson-face-recog.service` (SCRFD + ArcFace ONNX CUDA GPU)
+        -> `GET /api/faces/sync` & `POST /api/faces/ingest` (Bearer auth)
 ```
 
 ---
@@ -47,7 +48,14 @@ Schema source: [`mnm-portal/schema.sql`](../mnm-portal/schema.sql) and runtime i
 | `users` | Authenticated Google accounts (`firebase_uid`, `email`, `domain`, `full_name`, `photo_url`, `role`, `last_login_at`) |
 | `env_readings` | Time-series DHT (`temp_c`, `humidity_pct`, `dht_ok`, `dht_status`) and LDR (`light_pct`, `ldr_voltage`, `ldr_raw`, `ldr_ok`) samples |
 | `pir_events` | Edge-triggered PIR motion state transitions (`motion`, `raw`, `device_ts_ms`, `recorded_at`) |
-| `audit_logs` | Logins, rejected attempts, whitelist changes, and servo movements |
+| `audit_logs` | Logins, rejected attempts, whitelist changes, servo movements, and face curation actions |
+| `face_people` | Unique named people (`name`, `note`, weighted `centroid`, adaptive `match_threshold`, `cover_sample_id`) |
+| `face_groups` | Jetson-grouped visitor clusters (`display_number`, `status` `unidentified`/`identified`/`dismissed`, `centroid`) |
+| `face_samples` | 512-d ArcFace embeddings, `det_score`, `match_cosine`, `match_confidence`, `quality_score`, JPEG filename (`/var/lib/mnm-faces`) |
+| `face_sightings` | Presence timeline (`first_seen_at`, `last_seen_at`, `frame_count`, avg/peak detection & match confidence) |
+| `face_negative_examples` | Admin-rejected face embeddings ("doesn't belong here") used for hard-negative suppression and threshold calibration |
+| `face_false_positives` | Admin-discarded non-face detections (`embedding`, `bbox_norm`) suppressed by Jetson |
+| `face_sync_meta` | Monotonic model `version` counter and `last_jetson_heartbeat_at` |
 
 ---
 
@@ -76,4 +84,18 @@ Collector service ([`jetson/scripts/jetson-opencr-telemetry.py`](../jetson/scrip
 - **Camera, Archives & Control** (`/api/cctv`, `/api/cctv/live/[[...slug]]`, `/api/cctv/recordings/stream`, `/api/cctv/servo`): Live HLS stream, B2 archived MP4 streaming with Range seeking, and GPIO18 pan servo manual + patrol controls.
 - **Environment Dashboard** (`/api/environment?range=15m|1h|6h|24h|7d|30d`, optional `grid=1m|5m|15m|30m|1h|6h|1d` & `tzOffsetMin`, and `?format=csv`): Live KPI cards (Temperature, Humidity, Ambient Light %, PIR triggers), ECharts split/combined time-series graphs via `@cloudflare/kumo` `TimeseriesChart`, selectable-duration **Grid Heatmap** mode (period average for Temperature, Humidity, and Light %; total motion trigger count per period for PIR), PIR motion log with duration calculation, recent reading table, and CSV export.
 - **Telemetry Ingest** (`POST /api/telemetry/ingest`): Bearer-token authenticated endpoint using `TELEMETRY_INGEST_TOKEN`.
+- **People & Sightings (`GET /api/faces/sightings`, `GET /api/faces/samples/[id]/image`):** Available to all whitelisted `@student.ub.ac.id` users. Displays both named people and unidentified visitor groups (`Unidentified #N`) with snapshots, presence badges, duration, **Detection Confidence (`Det %`)**, and **Classification Confidence (`Match %`)**.
+- **Admin Face Management & Continuous Learning (`/api/admin/faces/**`):**
+  - View unidentified face groups with lowest-confidence outlier crops highlighted and AI merge suggestions surfaced automatically.
+  - Split/remove a misplaced face from a group or person (`action: "split"`), move a crop to a named person (`action: "move"`), or discard false positives (`action: "discard"`).
+  - Name a group (unique person name independent of portal `users`) or merge into an existing person, retroactively labeling historical sightings.
+  - Every admin curation recomputes multi-prototype representations (up to 16 diverse embeddings/person), logs hard negatives (`face_negative_examples`), updates adaptive `match_threshold`, and bumps `face_sync_meta.version` so Jetson hot-reloads within `15s`.
 - **Service Isolation:** Runs under dedicated user `mnmportal`, database `mnmportal`, Nginx `127.0.0.1:3051`, Next.js `127.0.0.1:3052`, and restricted sudoers [`vps/sudoers/mnm-portal`](../vps/sudoers/mnm-portal) permitting only `vpn-helper.sh cctv-*` commands.
+
+---
+
+## 6. Jetson GPU Face Recognition Daemon
+
+- **Isolated Venv & Models:** `/home/usr1/.local/venvs/face-recog` running `onnxruntime-gpu 1.23.0` (`CUDAExecutionProvider`), `opencv-python-headless`, and `numpy<2` with InsightFace `buffalo_s` ONNX models (`det_500m.onnx` SCRFD 5-point detector + `w600k_mbf.onnx` ArcFace 512-d embedder) under `/home/usr1/.local/share/jetson-face-recog/models`.
+- **Frame Input:** Reads pre-OSD `2 fps` atomic snapshots from `/dev/shm/jetson-cam-latest.jpg` generated via FFmpeg `-filter_complex` in [`jetson/scripts/jetson-rtmp-stream.sh`](../jetson/scripts/jetson-rtmp-stream.sh).
+- **Daemon & Unit:** [`jetson/scripts/jetson-face-recog.py`](../jetson/scripts/jetson-face-recog.py) and [`jetson/systemd/jetson-face-recog.service`](../jetson/systemd/jetson-face-recog.service) (`Nice=5`, `MemoryMax=1500M`).

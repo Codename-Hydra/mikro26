@@ -26,6 +26,18 @@ export function getTelemetryIngestToken(): string {
   return token;
 }
 
+export function getFaceIngestToken(): string {
+  const token = process.env.FACE_INGEST_TOKEN?.trim();
+  if (token && token.length >= 24) {
+    return token;
+  }
+  return getTelemetryIngestToken();
+}
+
+export function getFaceStorageDir(): string {
+  return process.env.FACE_STORAGE_DIR?.trim() || "/var/lib/mnm-faces";
+}
+
 export function getVpnHelperPath(): string {
   return process.env.VPN_HELPER_PATH || "/usr/local/sbin/vpn-helper.sh";
 }

@@ -8,10 +8,9 @@ The USB webcam (`046d:081b`) was moved from the Raspberry Pi to the **NVIDIA Jet
    - Installed at `/home/usr1/.local/bin/jetson-rtmp-stream.sh` using static `ffmpeg` (`~/.local/bin/ffmpeg`, `N-129501-g48f73e9288-20261204`).
    - Resolves `/dev/v4l/by-id/usb-046d_081b_*-video-index0` (fallback `/dev/video0`).
    - Captures **`1280x720 @ 15fps`** MJPEG (`-use_wallclock_as_timestamps 1`) and native hardware ALSA audio via `arecord -D hw:CARD=U0x46d0x81b,DEV=0 -f S16_LE -c 1 -r 48000 -B 2000000 -F 100000` (2 s ring buffer) piped into `ffmpeg` (`-use_wallclock_as_timestamps 1 -f s16le -ar 48000 -ac 1 -i pipe:0`, resampled with `aformat=channel_layouts=stereo,highpass=f=100,aresample=async=1000:first_pts=0`).
-   - Burns two lightweight linear `-vf` `drawtext` overlays with semi-transparent background boxes (`box=1:boxcolor=black@0.55:boxborderw=8`):
-     - Top-left (`24,24`): live local timestamp (`%{localtime\:%Y-%m-%d %T}`).
-     - Bottom-right (`w-tw-24,h-th-24`): `RUANG KERJA HUMANOID`.
-   - Encodes `libx264 ultrafast zerolatency` (`-threads 4`, `2500k` CBR, `-g 30 -keyint_min 30` for 2 s keyframes) + `AAC 128k 44.1kHz stereo` with `-thread_queue_size 512 -tcp_nodelay 1`, pushing to `rtmp://192.168.1.107:1935/cctv` (forwarded by Pi `iptables` DNAT/MASQUERADE over ZeroTier to `192.168.194.124:1935`).
+   - Uses `-filter_complex` to split the decoded `yuv420p` stream before OSD overlays (`[0:v]setpts=PTS-STARTPTS,format=yuv420p,split=2[v_rtmp_in][v_ai_in]`):
+     - Branch 1 (`[v_rtmp]`) burns two lightweight `drawtext` overlays (`%{localtime\:%Y-%m-%d %T}` at top-left `24,24` and `RUANG KERJA HUMANOID` at bottom-right `w-tw-24,h-th-24`), encoding `libx264 ultrafast zerolatency` (`-threads 4`, `2500k` CBR, `-g 30 -keyint_min 30` for 2 s keyframes) + `AAC 128k 44.1kHz stereo` with `-thread_queue_size 512 -tcp_nodelay 1` to `rtmp://192.168.1.107:1935/cctv` (forwarded by Pi `iptables` DNAT/MASQUERADE over ZeroTier to `192.168.194.124:1935`).
+     - Branch 2 (`[v_ai]`) downsamples to `fps=2` and writes clean pre-OSD MJPEG snapshots atomically (`-update 1 -atomic_writing 1`) to `/dev/shm/jetson-cam-latest.jpg` for [`jetson-face-recog.py`](../jetson/scripts/jetson-face-recog.py).
 2. **Boot Auto-Start ([`jetson/systemd/jetson-rtmp-stream.service`](../jetson/systemd/jetson-rtmp-stream.service))**:
    - Installed as a user systemd service (`/home/usr1/.config/systemd/user/jetson-rtmp-stream.service`) with `Nice=0`, `TimeoutStopSec=10`, and `KillMode=control-group`.
    - Enabled via `systemctl --user enable --now jetson-rtmp-stream.service` plus `loginctl enable-linger usr1` so the stream starts automatically on boot without requiring an interactive user login.

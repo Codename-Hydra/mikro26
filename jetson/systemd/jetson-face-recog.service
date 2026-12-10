@@ -1,0 +1,19 @@
+[Unit]
+Description=Jetson Orin GPU Face Recognition & Continuous-Learning Collector (mnm.gabrielseto.dev)
+After=network-online.target jetson-rtmp-stream.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Nice=5
+MemoryMax=1500M
+EnvironmentFile=/home/usr1/.config/mnm-telemetry.env
+ExecStart=/home/usr1/.local/venvs/face-recog/bin/python -u /home/usr1/.local/bin/jetson-face-recog.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

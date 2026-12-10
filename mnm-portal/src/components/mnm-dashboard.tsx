@@ -6,10 +6,14 @@ import type { AuthUser } from "@/lib/auth";
 import { PortalShell } from "./portal-shell";
 import { CctvPanel } from "./cctv-panel";
 import { EnvironmentPanel } from "./environment-panel";
+import { FacesAdminPanel } from "./faces-admin-panel";
+import { FacesDashboardPanel } from "./faces-dashboard-panel";
 import { WhitelistPanel } from "./whitelist-panel";
 
+type DashboardTab = "cctv" | "environment" | "faces" | "faces-admin" | "whitelist";
+
 export function MnmDashboard({ user }: { user: AuthUser }) {
-  const [tab, setTab] = useState<"cctv" | "environment" | "whitelist">("cctv");
+  const [tab, setTab] = useState<DashboardTab>("cctv");
 
   return (
     <PortalShell user={user}>
@@ -19,25 +23,32 @@ export function MnmDashboard({ user }: { user: AuthUser }) {
             Microcontroller &amp; Microprocessor Project
           </h1>
           <p className="text-sm text-kumo-subtle">
-            Live CCTV monitoring, archive playback, pan servo control, and OpenCR environment logs.
+            Live CCTV monitoring, archive playback, pan servo control, OpenCR environment logs, and
+            Jetson face recognition.
           </p>
         </div>
 
         <Tabs
           variant="underline"
           value={tab}
-          onValueChange={(v) => setTab(v as "cctv" | "environment" | "whitelist")}
+          onValueChange={(v) => setTab(v as DashboardTab)}
           tabs={[
             { value: "cctv", label: "Camera, Archives & Control" },
             { value: "environment", label: "Environment Dashboard" },
+            { value: "faces", label: "People & Sightings" },
             ...(user.role === "admin"
-              ? [{ value: "whitelist", label: "Whitelist Management" }]
+              ? [
+                  { value: "faces-admin", label: "Face Management" },
+                  { value: "whitelist", label: "Whitelist Management" },
+                ]
               : []),
           ]}
         />
 
         {tab === "cctv" && <CctvPanel />}
         {tab === "environment" && <EnvironmentPanel />}
+        {tab === "faces" && <FacesDashboardPanel />}
+        {tab === "faces-admin" && user.role === "admin" && <FacesAdminPanel />}
         {tab === "whitelist" && user.role === "admin" && (
           <WhitelistPanel currentUserEmail={user.email} />
         )}

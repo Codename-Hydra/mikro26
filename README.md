@@ -3,7 +3,7 @@
 End-to-end documentation, system configurations, and source code for the **NVIDIA Jetson Orin Nano Super** camera node, **Raspberry Pi 5** edge gateway, and **VPS** control plane powering:
 
 - **Authenticated Institutional OpenVPN + Web Portal** (`https://vpn1.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase + dnsmasq + OpenVPN) routed through ZeroTier to the Raspberry Pi home gateway (`192.168.194.50` / LAN `192.168.1.0/24`).
-- **Microcontroller & Microprocessor Project Portal** (`https://mnm.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase whitelist `@student.ub.ac.id`) featuring CCTV live feed, B2 archives, GPIO18 pan servo control, and real-time OpenCR temperature/humidity/light charts + PIR motion logs.
+- **Microcontroller & Microprocessor Project Portal** (`https://mnm.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase whitelist `@student.ub.ac.id`) featuring CCTV live feed, B2 archives, GPIO18 pan servo control, OpenCR temperature/humidity/light/PIR charts + grid heatmaps, and Jetson GPU edge face recognition with continuous admin feedback learning.
 - **Live CCTV Streaming & 3-Day Cloud Archival** (`FFmpeg` `1280x720@15` + timestamp/`RUANG KERJA HUMANOID` OSD on **Jetson Orin** → Raspberry Pi LAN `:1935` NAT forwarder → `MediaMTX` RTMP/HLS on VPS → 5-minute MP4 segments archived to **Backblaze B2** `cctv-humanoid` with 72h retention).
 - **Motorized Pan Servo Control & Patrol Mode** (`GPIO18` `pwm-pio` HTTP API on Pi, smooth `20°/s` manual motion, automated `0° ↔ 180°` patrol with 1s pauses at `0°, 30°, 60°, 90°, 120°, 150°, 180°`).
 - **Hardware Sensors & Forensics** (`DHT11` temperature/humidity on `GPIO4`, `PIR` motion on `GPIO17`, power/thermal/link interruption logging).

@@ -87,6 +87,113 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at
   ON audit_logs (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS face_people (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  note TEXT,
+  cover_sample_id UUID,
+  centroid REAL[],
+  match_threshold REAL NOT NULL DEFAULT 0.42,
+  verified_sample_count INTEGER NOT NULL DEFAULT 0,
+  created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_face_people_name_lower
+  ON face_people (LOWER(TRIM(name)));
+
+CREATE TABLE IF NOT EXISTS face_groups (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  display_number SERIAL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'unidentified' CHECK (status IN ('unidentified', 'identified', 'dismissed')),
+  person_id UUID REFERENCES face_people(id) ON DELETE SET NULL,
+  cover_sample_id UUID,
+  centroid REAL[],
+  sample_count INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_face_groups_status_seen
+  ON face_groups (status, last_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS face_samples (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id UUID REFERENCES face_groups(id) ON DELETE SET NULL,
+  person_id UUID REFERENCES face_people(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'removed', 'false_positive')),
+  admin_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  embedding REAL[] NOT NULL,
+  det_score REAL NOT NULL,
+  match_cosine REAL,
+  match_confidence REAL,
+  quality_score REAL NOT NULL DEFAULT 0,
+  bbox_norm REAL[],
+  image_path TEXT NOT NULL,
+  captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_face_samples_group_status
+  ON face_samples (group_id, status, captured_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_face_samples_person_status
+  ON face_samples (person_id, status, captured_at DESC);
+
+CREATE TABLE IF NOT EXISTS face_sightings (
+  id BIGSERIAL PRIMARY KEY,
+  person_id UUID REFERENCES face_people(id) ON DELETE SET NULL,
+  group_id UUID REFERENCES face_groups(id) ON DELETE SET NULL,
+  sample_id UUID REFERENCES face_samples(id) ON DELETE SET NULL,
+  first_seen_at TIMESTAMPTZ NOT NULL,
+  last_seen_at TIMESTAMPTZ NOT NULL,
+  frame_count INTEGER NOT NULL DEFAULT 1,
+  det_score_avg REAL NOT NULL DEFAULT 0,
+  det_score_peak REAL NOT NULL DEFAULT 0,
+  match_cosine_avg REAL,
+  match_confidence_avg REAL,
+  match_confidence_peak REAL
+);
+
+CREATE INDEX IF NOT EXISTS idx_face_sightings_last_seen
+  ON face_sightings (last_seen_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_face_sightings_person_seen
+  ON face_sightings (person_id, last_seen_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_face_sightings_group_seen
+  ON face_sightings (group_id, last_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS face_negative_examples (
+  id BIGSERIAL PRIMARY KEY,
+  target_person_id UUID REFERENCES face_people(id) ON DELETE CASCADE,
+  target_group_id UUID REFERENCES face_groups(id) ON DELETE CASCADE,
+  sample_id UUID REFERENCES face_samples(id) ON DELETE SET NULL,
+  embedding REAL[] NOT NULL,
+  created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS face_false_positives (
+  id BIGSERIAL PRIMARY KEY,
+  sample_id UUID REFERENCES face_samples(id) ON DELETE SET NULL,
+  embedding REAL[] NOT NULL,
+  bbox_norm REAL[],
+  created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS face_sync_meta (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version BIGINT NOT NULL DEFAULT 1,
+  last_jetson_heartbeat_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO face_sync_meta (id, version)
+VALUES (1, 1)
+ON CONFLICT (id) DO NOTHING;
 `;
 
 export async function ensureSchema(): Promise<void> {
