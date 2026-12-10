@@ -5,6 +5,7 @@ import { query } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 type RangeKey = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
+type GridKey = "1m" | "5m" | "15m" | "30m" | "1h" | "6h" | "1d";
 
 const RANGE_CONFIG: Record<RangeKey, { seconds: number; bucketSeconds: number }> = {
   "15m": { seconds: 15 * 60, bucketSeconds: 5 },
@@ -14,6 +15,31 @@ const RANGE_CONFIG: Record<RangeKey, { seconds: number; bucketSeconds: number }>
   "7d": { seconds: 7 * 24 * 60 * 60, bucketSeconds: 1800 },
   "30d": { seconds: 30 * 24 * 60 * 60, bucketSeconds: 7200 },
 };
+
+const GRID_SECONDS: Record<GridKey, number> = {
+  "1m": 60,
+  "5m": 300,
+  "15m": 900,
+  "30m": 1800,
+  "1h": 3600,
+  "6h": 21600,
+  "1d": 86400,
+};
+
+const MAX_HEATMAP_BUCKETS = 720;
+
+function alignBucketMs(epochMs: number, gridSeconds: number, offsetSec: number): number {
+  const epochSec = Math.floor(epochMs / 1000);
+  return (Math.floor((epochSec + offsetSec) / gridSeconds) * gridSeconds - offsetSec) * 1000;
+}
+
+function parseTzOffsetSec(raw: string | null): number {
+  if (!raw) return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  const clampedMin = Math.max(-840, Math.min(840, Math.trunc(n)));
+  return -clampedMin * 60;
+}
 
 interface EnvRow {
   id: string;
@@ -48,6 +74,20 @@ interface SeriesBucketRow {
   temp_c: number | null;
   humidity_pct: number | null;
   light_pct: number | null;
+}
+
+interface HeatmapEnvRow {
+  bucket_ms: string;
+  env_samples: string;
+  temp_c: number | null;
+  humidity_pct: number | null;
+  light_pct: number | null;
+}
+
+interface HeatmapPirRow {
+  bucket_ms: string;
+  pir_motion_count: string;
+  pir_total_events: string;
 }
 
 interface PirRow {
@@ -86,10 +126,32 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const rawRange = (searchParams.get("range") || "1h").trim() as RangeKey;
   const range: RangeKey = rawRange in RANGE_CONFIG ? rawRange : "1h";
+  const rawGrid = (searchParams.get("grid") || "").trim();
+  const grid: GridKey | null = rawGrid in GRID_SECONDS ? (rawGrid as GridKey) : null;
+  const offsetSec = parseTzOffsetSec(searchParams.get("tzOffsetMin"));
   const format = searchParams.get("format");
   const { seconds, bucketSeconds } = RANGE_CONFIG[range];
-  const since = new Date(Date.now() - seconds * 1000);
-  const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const nowMs = Date.now();
+  const since = new Date(nowMs - seconds * 1000);
+  const since24h = new Date(nowMs - 24 * 60 * 60 * 1000);
+
+  const heatmapMeta = grid
+    ? (() => {
+        const gridSeconds = GRID_SECONDS[grid];
+        const maxSpanSec = gridSeconds * MAX_HEATMAP_BUCKETS;
+        const effectiveSeconds = Math.min(seconds, maxSpanSec);
+        const endMs = alignBucketMs(nowMs, gridSeconds, offsetSec);
+        const startMs = alignBucketMs(nowMs - effectiveSeconds * 1000, gridSeconds, offsetSec);
+        return {
+          grid,
+          gridSeconds,
+          startMs,
+          endMs,
+          capped: seconds > maxSpanSec,
+          sinceIso: new Date(startMs).toISOString(),
+        };
+      })()
+    : null;
 
   if (format === "csv") {
     const csvRes = await query<EnvRow>(
@@ -147,73 +209,109 @@ export async function GET(req: Request) {
     });
   }
 
-  const [latestEnvRes, statsRes, seriesRes, recentEnvRes, pirLatestRes, pirSummaryRes, pirEventsRes] =
-    await Promise.all([
-      query<EnvRow>(
-        `SELECT id::text, recorded_at, device_ts_ms::text, source,
-                dht_ok, temp_c, humidity_pct, dht_status,
-                ldr_ok, ldr_raw, ldr_voltage, light_pct
-         FROM env_readings
-         ORDER BY recorded_at DESC
-         LIMIT 1`
-      ),
-      query<StatsRow>(
-        `SELECT COUNT(*)::text AS total_count,
-                MIN(temp_c) FILTER (WHERE dht_ok) AS temp_min,
-                AVG(temp_c) FILTER (WHERE dht_ok) AS temp_avg,
-                MAX(temp_c) FILTER (WHERE dht_ok) AS temp_max,
-                MIN(humidity_pct) FILTER (WHERE dht_ok) AS hum_min,
-                AVG(humidity_pct) FILTER (WHERE dht_ok) AS hum_avg,
-                MAX(humidity_pct) FILTER (WHERE dht_ok) AS hum_max,
-                MIN(light_pct) FILTER (WHERE ldr_ok) AS light_min,
-                AVG(light_pct) FILTER (WHERE ldr_ok) AS light_avg,
-                MAX(light_pct) FILTER (WHERE ldr_ok) AS light_max
-         FROM env_readings
-         WHERE recorded_at >= $1`,
-        [since.toISOString()]
-      ),
-      query<SeriesBucketRow>(
-        `SELECT (FLOOR(EXTRACT(EPOCH FROM recorded_at) / $2) * $2 * 1000)::bigint::text AS bucket_ms,
-                AVG(temp_c) FILTER (WHERE dht_ok) AS temp_c,
-                AVG(humidity_pct) FILTER (WHERE dht_ok) AS humidity_pct,
-                AVG(light_pct) FILTER (WHERE ldr_ok) AS light_pct
-         FROM env_readings
-         WHERE recorded_at >= $1
-         GROUP BY 1
-         ORDER BY 1 ASC`,
-        [since.toISOString(), bucketSeconds]
-      ),
-      query<EnvRow>(
-        `SELECT id::text, recorded_at, device_ts_ms::text, source,
-                dht_ok, temp_c, humidity_pct, dht_status,
-                ldr_ok, ldr_raw, ldr_voltage, light_pct
-         FROM env_readings
-         ORDER BY recorded_at DESC
-         LIMIT 25`
-      ),
-      query<PirRow>(
-        `SELECT id::text, recorded_at, device_ts_ms::text, source, motion, raw
-         FROM pir_events
-         ORDER BY recorded_at DESC
-         LIMIT 1`
-      ),
-      query<PirSummaryRow>(
-        `SELECT
-           COUNT(*) FILTER (WHERE motion = TRUE AND recorded_at >= $1)::text AS triggers_in_range,
-           COUNT(*) FILTER (WHERE motion = TRUE AND recorded_at >= $2)::text AS triggers_24h,
-           MAX(recorded_at) FILTER (WHERE motion = TRUE) AS last_motion_at
-         FROM pir_events`,
-        [since.toISOString(), since24h.toISOString()]
-      ),
-      query<PirRow>(
-        `SELECT id::text, recorded_at, device_ts_ms::text, source, motion, raw
-         FROM pir_events
-         WHERE recorded_at >= $1
-         ORDER BY recorded_at DESC, id DESC
-         LIMIT 100`,
-        [since.toISOString()]
-      ),
-    ]);
+  const [
+    latestEnvRes,
+    statsRes,
+    seriesRes,
+    recentEnvRes,
+    pirLatestRes,
+    pirSummaryRes,
+    pirEventsRes,
+    heatmapQueriesRes,
+  ] = await Promise.all([
+    query<EnvRow>(
+      `SELECT id::text, recorded_at, device_ts_ms::text, source,
+              dht_ok, temp_c, humidity_pct, dht_status,
+              ldr_ok, ldr_raw, ldr_voltage, light_pct
+       FROM env_readings
+       ORDER BY recorded_at DESC
+       LIMIT 1`
+    ),
+    query<StatsRow>(
+      `SELECT COUNT(*)::text AS total_count,
+              MIN(temp_c) FILTER (WHERE dht_ok) AS temp_min,
+              AVG(temp_c) FILTER (WHERE dht_ok) AS temp_avg,
+              MAX(temp_c) FILTER (WHERE dht_ok) AS temp_max,
+              MIN(humidity_pct) FILTER (WHERE dht_ok) AS hum_min,
+              AVG(humidity_pct) FILTER (WHERE dht_ok) AS hum_avg,
+              MAX(humidity_pct) FILTER (WHERE dht_ok) AS hum_max,
+              MIN(light_pct) FILTER (WHERE ldr_ok) AS light_min,
+              AVG(light_pct) FILTER (WHERE ldr_ok) AS light_avg,
+              MAX(light_pct) FILTER (WHERE ldr_ok) AS light_max
+       FROM env_readings
+       WHERE recorded_at >= $1`,
+      [since.toISOString()]
+    ),
+    query<SeriesBucketRow>(
+      `SELECT (FLOOR(EXTRACT(EPOCH FROM recorded_at) / $2) * $2 * 1000)::bigint::text AS bucket_ms,
+              AVG(temp_c) FILTER (WHERE dht_ok) AS temp_c,
+              AVG(humidity_pct) FILTER (WHERE dht_ok) AS humidity_pct,
+              AVG(light_pct) FILTER (WHERE ldr_ok) AS light_pct
+       FROM env_readings
+       WHERE recorded_at >= $1
+       GROUP BY 1
+       ORDER BY 1 ASC`,
+      [since.toISOString(), bucketSeconds]
+    ),
+    query<EnvRow>(
+      `SELECT id::text, recorded_at, device_ts_ms::text, source,
+              dht_ok, temp_c, humidity_pct, dht_status,
+              ldr_ok, ldr_raw, ldr_voltage, light_pct
+       FROM env_readings
+       ORDER BY recorded_at DESC
+       LIMIT 25`
+    ),
+    query<PirRow>(
+      `SELECT id::text, recorded_at, device_ts_ms::text, source, motion, raw
+       FROM pir_events
+       ORDER BY recorded_at DESC
+       LIMIT 1`
+    ),
+    query<PirSummaryRow>(
+      `SELECT
+         COUNT(*) FILTER (WHERE motion = TRUE AND recorded_at >= $1)::text AS triggers_in_range,
+         COUNT(*) FILTER (WHERE motion = TRUE AND recorded_at >= $2)::text AS triggers_24h,
+         MAX(recorded_at) FILTER (WHERE motion = TRUE) AS last_motion_at
+       FROM pir_events`,
+      [since.toISOString(), since24h.toISOString()]
+    ),
+    query<PirRow>(
+      `SELECT id::text, recorded_at, device_ts_ms::text, source, motion, raw
+       FROM pir_events
+       WHERE recorded_at >= $1
+       ORDER BY recorded_at DESC, id DESC
+       LIMIT 100`,
+      [since.toISOString()]
+    ),
+    heatmapMeta
+      ? Promise.all([
+          query<HeatmapEnvRow>(
+            `SELECT
+               ((FLOOR((EXTRACT(EPOCH FROM recorded_at) + $3) / $2) * $2 - $3) * 1000)::bigint::text AS bucket_ms,
+               COUNT(*)::text AS env_samples,
+               AVG(temp_c) FILTER (WHERE dht_ok) AS temp_c,
+               AVG(humidity_pct) FILTER (WHERE dht_ok) AS humidity_pct,
+               AVG(light_pct) FILTER (WHERE ldr_ok) AS light_pct
+             FROM env_readings
+             WHERE recorded_at >= $1
+             GROUP BY 1
+             ORDER BY 1 ASC`,
+            [heatmapMeta.sinceIso, heatmapMeta.gridSeconds, offsetSec]
+          ),
+          query<HeatmapPirRow>(
+            `SELECT
+               ((FLOOR((EXTRACT(EPOCH FROM recorded_at) + $3) / $2) * $2 - $3) * 1000)::bigint::text AS bucket_ms,
+               COUNT(*) FILTER (WHERE motion = TRUE)::text AS pir_motion_count,
+               COUNT(*)::text AS pir_total_events
+             FROM pir_events
+             WHERE recorded_at >= $1
+             GROUP BY 1
+             ORDER BY 1 ASC`,
+            [heatmapMeta.sinceIso, heatmapMeta.gridSeconds, offsetSec]
+          ),
+        ])
+      : Promise.resolve(null),
+  ]);
 
   let pirEventsRows = pirEventsRes.rows;
   let pirEventsFromRange = true;
@@ -228,7 +326,89 @@ export async function GET(req: Request) {
     pirEventsFromRange = false;
   }
 
-  const nowMs = Date.now();
+  let heatmap: {
+    grid: GridKey;
+    gridSeconds: number;
+    startMs: number;
+    endMs: number;
+    capped: boolean;
+    buckets: Array<{
+      timestamp: number;
+      envSamples: number;
+      tempC: number | null;
+      humidityPct: number | null;
+      lightPct: number | null;
+      pirMotionCount: number | null;
+    }>;
+  } | null = null;
+
+  if (heatmapMeta && heatmapQueriesRes) {
+    const [hmEnvRes, hmPirRes] = heatmapQueriesRes;
+    const mergedMap = new Map<
+      number,
+      {
+        timestamp: number;
+        envSamples: number;
+        tempC: number | null;
+        humidityPct: number | null;
+        lightPct: number | null;
+        pirMotionCount: number;
+        pirTotalEvents: number;
+      }
+    >();
+
+    for (const r of hmEnvRes.rows) {
+      const ts = Number(r.bucket_ms);
+      mergedMap.set(ts, {
+        timestamp: ts,
+        envSamples: Number(r.env_samples),
+        tempC: roundOrNull(r.temp_c, 2),
+        humidityPct: roundOrNull(r.humidity_pct, 2),
+        lightPct: roundOrNull(r.light_pct, 2),
+        pirMotionCount: 0,
+        pirTotalEvents: 0,
+      });
+    }
+
+    for (const p of hmPirRes.rows) {
+      const ts = Number(p.bucket_ms);
+      const existing = mergedMap.get(ts);
+      const motionCount = Number(p.pir_motion_count);
+      const totalEvents = Number(p.pir_total_events);
+      if (existing) {
+        existing.pirMotionCount = motionCount;
+        existing.pirTotalEvents = totalEvents;
+      } else {
+        mergedMap.set(ts, {
+          timestamp: ts,
+          envSamples: 0,
+          tempC: null,
+          humidityPct: null,
+          lightPct: null,
+          pirMotionCount: motionCount,
+          pirTotalEvents: totalEvents,
+        });
+      }
+    }
+
+    const sortedBuckets = Array.from(mergedMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+    heatmap = {
+      grid: heatmapMeta.grid,
+      gridSeconds: heatmapMeta.gridSeconds,
+      startMs: heatmapMeta.startMs,
+      endMs: heatmapMeta.endMs,
+      capped: heatmapMeta.capped,
+      buckets: sortedBuckets.map((b) => ({
+        timestamp: b.timestamp,
+        envSamples: b.envSamples,
+        tempC: b.tempC,
+        humidityPct: b.humidityPct,
+        lightPct: b.lightPct,
+        pirMotionCount: b.envSamples > 0 || b.pirTotalEvents > 0 ? b.pirMotionCount : null,
+      })),
+    };
+  }
+
   const latestEnvRow = latestEnvRes.rows[0] ?? null;
   const statsRow = statsRes.rows[0];
   const pirLatestRow = pirLatestRes.rows[0] ?? null;
@@ -301,6 +481,7 @@ export async function GET(req: Request) {
       humidityPct: roundOrNull(b.humidity_pct, 2),
       lightPct: roundOrNull(b.light_pct, 2),
     })),
+    heatmap,
     recentReadings: recentEnvRes.rows.map((r) => ({
       id: r.id,
       recordedAt: r.recorded_at.toISOString(),

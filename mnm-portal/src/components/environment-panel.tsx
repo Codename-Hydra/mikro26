@@ -33,6 +33,7 @@ import {
 } from "@phosphor-icons/react";
 import { formatDateTimeWithSeconds, formatDuration } from "@/lib/format";
 import { useThemeMode } from "./providers";
+import { EnvironmentHeatmap, type GridKey, type HeatmapPayload } from "./environment-heatmap";
 
 echarts.use([
   LineChart,
@@ -93,6 +94,7 @@ interface EnvironmentApiResponse {
     humidityPct: number | null;
     lightPct: number | null;
   }>;
+  heatmap?: HeatmapPayload | null;
   recentReadings: EnvReadingItem[];
   pir: {
     latest: {
@@ -121,7 +123,8 @@ export function EnvironmentPanel() {
   toastRef.current = toast;
 
   const [range, setRange] = useState<RangeKey>("1h");
-  const [chartLayout, setChartLayout] = useState<"split" | "combined">("split");
+  const [chartLayout, setChartLayout] = useState<"split" | "combined" | "heatmap">("split");
+  const [grid, setGrid] = useState<GridKey>("5m");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [data, setData] = useState<EnvironmentApiResponse | null>(null);
@@ -131,7 +134,12 @@ export function EnvironmentPanel() {
       if (!silent) setLoading(true);
       else setRefreshing(true);
       try {
-        const res = await fetch(`/api/environment?range=${range}`, { cache: "no-store" });
+        const params = new URLSearchParams({ range });
+        if (chartLayout === "heatmap") {
+          params.set("grid", grid);
+          params.set("tzOffsetMin", String(new Date().getTimezoneOffset()));
+        }
+        const res = await fetch(`/api/environment?${params.toString()}`, { cache: "no-store" });
         const json = (await res.json()) as EnvironmentApiResponse & { error?: string };
         if (!res.ok) {
           throw new Error(json.error || "Failed to load environment telemetry.");
@@ -151,7 +159,7 @@ export function EnvironmentPanel() {
         setRefreshing(false);
       }
     },
-    [range]
+    [range, chartLayout, grid]
   );
 
   useEffect(() => {
@@ -342,16 +350,25 @@ export function EnvironmentPanel() {
             variant="segmented"
             size="sm"
             value={chartLayout}
-            onValueChange={(v) => setChartLayout(v as "split" | "combined")}
+            onValueChange={(v) => setChartLayout(v as "split" | "combined" | "heatmap")}
             tabs={[
               { value: "split", label: "Split Axes" },
               { value: "combined", label: "Combined" },
+              { value: "heatmap", label: "Grid Heatmap" },
             ]}
           />
         </LayerCard.Secondary>
 
         <LayerCard.Primary className="p-5 space-y-6">
-          {loading && !data ? (
+          {chartLayout === "heatmap" ? (
+            <EnvironmentHeatmap
+              heatmap={data?.heatmap ?? null}
+              grid={grid}
+              onGridChange={setGrid}
+              isDarkMode={mode === "dark"}
+              loading={loading}
+            />
+          ) : loading && !data ? (
             <div className="py-12 text-center text-sm text-kumo-subtle">
               Loading telemetry series from PostgreSQL...
             </div>
