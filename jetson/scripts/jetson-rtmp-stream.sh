@@ -58,10 +58,11 @@ while (( STOP == 0 )); do
   fi
 
   release_user_pulse
+  rm -f "$FRAME_TEE_PATH"
   echo "[jetson-rtmp] $(date -Iseconds) starting stream from ${VIDEO_DEV} (1280x720@15, NI=$(ps -o ni= -p $$ | tr -d ' ')) -> ${RTMP_URL} + ${FRAME_TEE_PATH}"
   set +e
   arecord -D "$ALSA_DEV" -q -f S16_LE -c 1 -r 48000 -B 2000000 -F 100000 -t raw - \
-    | "$FFMPEG_BIN" -hide_banner -loglevel warning -stats -stats_period 60 \
+    | "$FFMPEG_BIN" -y -hide_banner -loglevel warning -stats -stats_period 60 \
       -use_wallclock_as_timestamps 1 -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 15 -i "$VIDEO_DEV" \
       -use_wallclock_as_timestamps 1 -f s16le -ar 48000 -ac 1 -i pipe:0 \
       -filter_complex "$FILTER_GRAPH" \
