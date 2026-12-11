@@ -61,13 +61,13 @@ while (( STOP == 0 )); do
   rm -f "$FRAME_TEE_PATH"
   echo "[jetson-rtmp] $(date -Iseconds) starting stream from ${VIDEO_DEV} (1280x720@15, NI=$(ps -o ni= -p $$ | tr -d ' ')) -> ${RTMP_URL} + ${FRAME_TEE_PATH}"
   set +e
-  arecord -D "$ALSA_DEV" -q -f S16_LE -c 1 -r 48000 -B 2000000 -F 100000 -t raw - \
+  arecord -D "$ALSA_DEV" -q -f S16_LE -c 1 -r 48000 -B 2000000 -F 20000 -t raw - \
     | "$FFMPEG_BIN" -y -hide_banner -loglevel warning -stats -stats_period 60 \
       -use_wallclock_as_timestamps 1 -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 15 -i "$VIDEO_DEV" \
-      -use_wallclock_as_timestamps 1 -f s16le -ar 48000 -ac 1 -i pipe:0 \
+      -f s16le -ar 48000 -ac 1 -i pipe:0 \
       -filter_complex "$FILTER_GRAPH" \
       -map "[v_rtmp]" -map 1:a \
-      -af "asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,highpass=f=100,aresample=async=1000" \
+      -af "aformat=channel_layouts=stereo,highpass=f=100" \
       -c:v libx264 -preset ultrafast -tune zerolatency -threads 4 \
       -b:v 2500k -maxrate 2500k -bufsize 5000k \
       -g 30 -keyint_min 30 -sc_threshold 0 \
