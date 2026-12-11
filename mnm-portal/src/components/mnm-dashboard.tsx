@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Tabs } from "@cloudflare/kumo";
 import type { AuthUser } from "@/lib/auth";
 import { PortalShell } from "./portal-shell";
+import { BiometricCapturePanel } from "./biometric-capture-panel";
 import { CctvPanel } from "./cctv-panel";
 import { EnvironmentPanel } from "./environment-panel";
 import { FacesAdminPanel } from "./faces-admin-panel";
@@ -17,6 +18,7 @@ type DashboardTab =
   | "faces"
   | "faces-admin"
   | "model"
+  | "biometric"
   | "whitelist";
 
 export function MnmDashboard({ user }: { user: AuthUser }) {
@@ -47,6 +49,7 @@ export function MnmDashboard({ user }: { user: AuthUser }) {
               ? [
                   { value: "faces-admin", label: "Face Management" },
                   { value: "model", label: "AI Model" },
+                  { value: "biometric", label: "Biometric Capture" },
                   { value: "whitelist", label: "Whitelist Management" },
                 ]
               : []),
@@ -58,6 +61,7 @@ export function MnmDashboard({ user }: { user: AuthUser }) {
         {tab === "faces" && <FacesDashboardPanel />}
         {tab === "faces-admin" && user.role === "admin" && <FacesAdminPanel />}
         {tab === "model" && user.role === "admin" && <ModelDetailsPanel />}
+        {tab === "biometric" && user.role === "admin" && <BiometricCapturePanel />}
         {tab === "whitelist" && user.role === "admin" && (
           <WhitelistPanel currentUserEmail={user.email} />
         )}

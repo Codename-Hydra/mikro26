@@ -8,7 +8,9 @@ from datetime import datetime, timezone
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
+import re
 import signal
 import socket
 import sys
@@ -71,6 +73,11 @@ PENDING_TTL_SEC = 8.0
 FACE_API_HOST = os.environ.get("FACE_API_HOST", "0.0.0.0").strip() or "0.0.0.0"
 FACE_API_PORT = int(os.environ.get("FACE_API_PORT", "8775"))
 MAX_INFER_IMAGE_BYTES = 8 * 1024 * 1024
+BIOMETRIC_TTL_SEC = 600.0
+MAX_STORED_BIOMETRIC_SESSIONS = 3
+BIOMETRIC_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
+)
 
 # Standard ArcFace 112x112 5-point reference landmarks.
 ARCFACE_DST = np.array(
@@ -527,6 +534,259 @@ def encode_aligned_b64(aligned_112: np.ndarray) -> str | None:
     if not ok:
         return None
     return base64.b64encode(enc.tobytes()).decode("ascii")
+
+
+def _clamp01(v: float) -> float:
+    return max(0.0, min(1.0, float(v)))
+
+
+def score_biometric_face(
+    img_bgr: np.ndarray,
+    box: np.ndarray,
+    det_score: float,
+    kps: np.ndarray,
+) -> dict | None:
+    h, w = img_bgr.shape[:2]
+    x1, y1, x2, y2 = [float(v) for v in box]
+    bw = x2 - x1
+    bh = y2 - y1
+    if bw < 40.0 or bh < 40.0 or det_score < 0.55:
+        return None
+
+    le, re_pt, nose, ml, mr = kps
+    if float(re_pt[0]) <= float(le[0]):
+        return None
+    eyes_y = 0.5 * (float(le[1]) + float(re_pt[1]))
+    mouth_y = 0.5 * (float(ml[1]) + float(mr[1]))
+    if eyes_y >= mouth_y:
+        return None
+
+    # 1. Detection confidence sub-score (20%)
+    det_sub = _clamp01((float(det_score) - 0.50) / 0.42) * 100.0
+
+    # 2. Frontal pose symmetry & tilt sub-score (25%)
+    roll_deg = abs(
+        math.degrees(
+            math.atan2(float(re_pt[1]) - float(le[1]), max(1.0, float(re_pt[0]) - float(le[0])))
+        )
+    )
+    roll_sub = _clamp01(1.0 - max(0.0, roll_deg - 2.0) / 16.0)
+
+    eye_dx = max(1.0, float(re_pt[0]) - float(le[0]))
+    yaw_ratio = (float(nose[0]) - float(le[0])) / eye_dx
+    yaw_err = abs(yaw_ratio - 0.50)
+    yaw_sub = _clamp01(1.0 - max(0.0, yaw_err - 0.04) / 0.24)
+
+    em_dy = max(1.0, mouth_y - eyes_y)
+    pitch_ratio = (float(nose[1]) - eyes_y) / em_dy
+    pitch_err = abs(pitch_ratio - 0.48)
+    pitch_sub = _clamp01(1.0 - max(0.0, pitch_err - 0.05) / 0.25)
+
+    pose_sub = (0.40 * yaw_sub + 0.35 * roll_sub + 0.25 * pitch_sub) * 100.0
+
+    # 3. Sharpness & 5. Lighting from grayscale face ROI (25% + 15%)
+    rx1 = max(0, int(round(x1)))
+    ry1 = max(0, int(round(y1)))
+    rx2 = min(w, int(round(x2)))
+    ry2 = min(h, int(round(y2)))
+    if rx2 - rx1 < 24 or ry2 - ry1 < 24:
+        return None
+    roi = cv2.resize(img_bgr[ry1:ry2, rx1:rx2], (160, 160), interpolation=cv2.INTER_AREA)
+    gray_roi = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    lap_var = float(cv2.Laplacian(gray_roi, cv2.CV_64F).var())
+    sharpness_sub = _clamp01((lap_var - 35.0) / 220.0) * 100.0
+
+    mean_luma = float(gray_roi.mean())
+    contrast_std = float(gray_roi.std())
+    if 95.0 <= mean_luma <= 175.0:
+        luma_sub = 1.0
+    elif mean_luma < 95.0:
+        luma_sub = _clamp01(1.0 - (95.0 - mean_luma) / 65.0)
+    else:
+        luma_sub = _clamp01(1.0 - (mean_luma - 175.0) / 65.0)
+    contrast_sub = _clamp01((contrast_std - 12.0) / 26.0)
+    lighting_sub = (0.65 * luma_sub + 0.35 * contrast_sub) * 100.0
+
+    # 4. Resolution & edge margin framing sub-score (15%)
+    face_px = min(bw, bh)
+    res_sub = _clamp01((face_px - 48.0) / 140.0)
+    edge_margin_ok = bool(
+        x1 >= 0.04 * bw
+        and y1 >= 0.10 * bh
+        and (w - x2) >= 0.04 * bw
+        and (h - y2) >= 0.06 * bh
+    )
+    edge_sub = 1.0 if edge_margin_ok else 0.35
+    framing_sub = (0.65 * res_sub + 0.35 * edge_sub) * 100.0
+
+    overall = round(
+        0.20 * det_sub
+        + 0.25 * pose_sub
+        + 0.25 * sharpness_sub
+        + 0.15 * framing_sub
+        + 0.15 * lighting_sub,
+        1,
+    )
+    if overall >= 85.0:
+        grade = "Excellent"
+    elif overall >= 75.0:
+        grade = "Good"
+    elif overall >= 60.0:
+        grade = "Acceptable"
+    else:
+        grade = "Fair"
+
+    return {
+        "score": overall,
+        "grade": grade,
+        "subScores": {
+            "det": round(det_sub, 1),
+            "pose": round(pose_sub, 1),
+            "sharpness": round(sharpness_sub, 1),
+            "framing": round(framing_sub, 1),
+            "lighting": round(lighting_sub, 1),
+        },
+        "detScore": round(float(det_score), 4),
+        "rollDeg": round(roll_deg, 2),
+        "yawErr": round(yaw_err, 3),
+        "pitchErr": round(pitch_err, 3),
+        "laplacianVar": round(lap_var, 2),
+        "faceWidthPx": round(bw, 1),
+        "faceHeightPx": round(bh, 1),
+        "meanLuma": round(mean_luma, 1),
+        "contrastStd": round(contrast_std, 1),
+        "edgeMarginOk": edge_margin_ok,
+        "bboxNorm": [
+            round(max(0.0, min(1.0, x1 / max(1, w))), 4),
+            round(max(0.0, min(1.0, y1 / max(1, h))), 4),
+            round(max(0.0, min(1.0, x2 / max(1, w))), 4),
+            round(max(0.0, min(1.0, y2 / max(1, h))), 4),
+        ],
+    }
+
+
+def encode_biometric_portrait_jpg(
+    img_bgr: np.ndarray, box: np.ndarray, kps: np.ndarray
+) -> bytes | None:
+    h, w = img_bgr.shape[:2]
+    x1, y1, x2, y2 = [float(v) for v in box]
+    bw = max(1.0, x2 - x1)
+    bh = max(1.0, y2 - y1)
+    cx = 0.5 * (x1 + x2)
+    eyes_y = 0.5 * (float(kps[0][1]) + float(kps[1][1]))
+
+    crop_h = min(float(h), max(bw, bh) * 2.15)
+    crop_w = crop_h * 0.80
+    if crop_w > float(w):
+        crop_w = float(w)
+        crop_h = crop_w * 1.25
+        if crop_h > float(h):
+            crop_h = float(h)
+            crop_w = crop_h * 0.80
+
+    ny1 = max(0.0, min(float(h) - crop_h, eyes_y - 0.40 * crop_h))
+    nx1 = max(0.0, min(float(w) - crop_w, cx - 0.50 * crop_w))
+    ix1 = max(0, int(round(nx1)))
+    iy1 = max(0, int(round(ny1)))
+    ix2 = min(w, int(round(nx1 + crop_w)))
+    iy2 = min(h, int(round(ny1 + crop_h)))
+    if ix2 - ix1 < 24 or iy2 - iy1 < 24:
+        return None
+    crop = img_bgr[iy1:iy2, ix1:ix2]
+    interp = cv2.INTER_CUBIC if crop.shape[0] < 600 else cv2.INTER_AREA
+    portrait = cv2.resize(crop, (480, 600), interpolation=interp)
+    ok, enc = cv2.imencode(".jpg", portrait, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+    if not ok:
+        return None
+    return enc.tobytes()
+
+
+def encode_full_frame_jpg(img_bgr: np.ndarray) -> bytes | None:
+    ok, enc = cv2.imencode(".jpg", img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    if not ok:
+        return None
+    return enc.tobytes()
+
+
+@dataclass
+class BiometricCaptureSession:
+    id: str
+    status: str  # "capturing" | "completed" | "no_face"
+    stop_reason: str | None
+    started_at: float
+    started_mono: float
+    completed_at: float | None
+    expires_at: float | None
+    target_score: float
+    max_duration_sec: float
+    settle_sec: float
+    frames_analyzed: int = 0
+    faces_evaluated: int = 0
+    current_score: float | None = None
+    current_face_count: int = 0
+    best_score: float = -1.0
+    best_revision: int = 0
+    best_updated_mono: float = 0.0
+    best_captured_iso: str | None = None
+    best_metrics: dict | None = None
+    best_portrait_jpg: bytes | None = None
+    best_full_jpg: bytes | None = None
+    last_frame_mtime_ns: int = 0
+
+    def to_public_dict(self, now_epoch: float, now_mono: float) -> dict:
+        elapsed = (
+            max(0.0, (self.completed_at - self.started_at))
+            if self.completed_at is not None
+            else max(0.0, now_mono - self.started_mono)
+        )
+        remaining_cap = (
+            max(0.0, self.max_duration_sec - elapsed)
+            if self.status == "capturing"
+            else 0.0
+        )
+        expires_iso = (
+            datetime.fromtimestamp(self.expires_at, tz=timezone.utc).isoformat()
+            if self.expires_at is not None
+            else None
+        )
+        expires_in = (
+            max(0, int(round(self.expires_at - now_epoch)))
+            if self.expires_at is not None
+            else None
+        )
+        has_img = self.best_portrait_jpg is not None
+        return {
+            "id": self.id,
+            "status": self.status,
+            "stopReason": self.stop_reason,
+            "startedAt": datetime.fromtimestamp(
+                self.started_at, tz=timezone.utc
+            ).isoformat(),
+            "completedAt": (
+                datetime.fromtimestamp(self.completed_at, tz=timezone.utc).isoformat()
+                if self.completed_at is not None
+                else None
+            ),
+            "expiresAt": expires_iso,
+            "expiresInSec": expires_in,
+            "ttlSec": int(BIOMETRIC_TTL_SEC),
+            "targetScore": self.target_score,
+            "maxDurationSec": self.max_duration_sec,
+            "settleSec": self.settle_sec,
+            "elapsedSec": round(elapsed, 1),
+            "remainingCaptureSec": round(remaining_cap, 1),
+            "framesAnalyzed": self.frames_analyzed,
+            "facesEvaluated": self.faces_evaluated,
+            "currentScore": self.current_score,
+            "currentFaceCount": self.current_face_count,
+            "bestScore": round(self.best_score, 1) if self.best_score >= 0.0 else None,
+            "bestRevision": self.best_revision,
+            "bestCapturedAt": self.best_captured_iso,
+            "bestMetrics": self.best_metrics,
+            "hasBestImage": has_img,
+            "portraitBytes": len(self.best_portrait_jpg) if self.best_portrait_jpg else 0,
+            "fullFrameBytes": len(self.best_full_jpg) if self.best_full_jpg else 0,
+        }
 
 
 def score_identity(
@@ -1000,6 +1260,68 @@ def main() -> int:
     frames_processed = 0
     faces_detected = 0
 
+    biometric_lock = threading.Lock()
+    biometric_sessions: dict[str, BiometricCaptureSession] = {}
+    active_biometric_id: str | None = None
+    expired_biometric_ids: dict[str, float] = {}
+
+    def _purge_expired_biometric_locked(now_epoch: float) -> None:
+        nonlocal active_biometric_id
+        stale_tomb = [
+            bid for bid, ts in expired_biometric_ids.items() if now_epoch - ts > 1800.0
+        ]
+        for bid in stale_tomb:
+            del expired_biometric_ids[bid]
+
+        expired = [
+            bid
+            for bid, sess in biometric_sessions.items()
+            if sess.status != "capturing"
+            and sess.expires_at is not None
+            and now_epoch >= sess.expires_at
+        ]
+        for bid in expired:
+            sess = biometric_sessions.pop(bid)
+            sess.best_portrait_jpg = None
+            sess.best_full_jpg = None
+            expired_biometric_ids[bid] = now_epoch
+            if active_biometric_id == bid:
+                active_biometric_id = None
+
+        completed = [
+            sess for sess in biometric_sessions.values() if sess.status != "capturing"
+        ]
+        if len(completed) > MAX_STORED_BIOMETRIC_SESSIONS:
+            completed.sort(key=lambda s: s.completed_at or s.started_at)
+            for old_sess in completed[:-MAX_STORED_BIOMETRIC_SESSIONS]:
+                biometric_sessions.pop(old_sess.id, None)
+                old_sess.best_portrait_jpg = None
+                old_sess.best_full_jpg = None
+                expired_biometric_ids[old_sess.id] = now_epoch
+
+    def _finalize_biometric_locked(
+        sess: BiometricCaptureSession, now_epoch: float, stop_reason: str
+    ) -> None:
+        nonlocal active_biometric_id
+        if sess.status != "capturing":
+            return
+        has_img = sess.best_portrait_jpg is not None
+        sess.status = "completed" if has_img else "no_face"
+        sess.stop_reason = (
+            stop_reason
+            if has_img
+            else ("no_face_found" if stop_reason == "timeout" else stop_reason)
+        )
+        sess.completed_at = now_epoch
+        sess.expires_at = now_epoch + (BIOMETRIC_TTL_SEC if has_img else 60.0)
+        if active_biometric_id == sess.id:
+            active_biometric_id = None
+        log(
+            f"Biometric capture {sess.id} ended: status={sess.status} "
+            f"reason={sess.stop_reason} best={sess.best_score if has_img else 'none'} "
+            f"frames={sess.frames_analyzed}"
+        )
+
     class FaceApiHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -1015,6 +1337,14 @@ def main() -> int:
             self.end_headers()
             self.wfile.write(body_bytes)
 
+        def _send_jpeg(self, code: int, img_bytes: bytes) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(img_bytes)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(img_bytes)
+
         def _check_auth(self) -> bool:
             hdr = self.headers.get("Authorization", "")
             token = hdr[7:].strip() if hdr.lower().startswith("bearer ") else ""
@@ -1025,6 +1355,22 @@ def main() -> int:
                 )
                 return False
             return True
+
+        def _read_small_json(self) -> dict | None:
+            try:
+                content_len = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return None
+            if content_len == 0:
+                return {}
+            if content_len < 0 or content_len > 8192:
+                return None
+            raw = self.rfile.read(content_len)
+            try:
+                parsed = json.loads(raw.decode("utf-8"))
+                return parsed if isinstance(parsed, dict) else None
+            except Exception:
+                return None
 
         def do_GET(self) -> None:
             if not self._check_auth():
@@ -1048,12 +1394,179 @@ def main() -> int:
             if parsed.path == "/inspect":
                 self._send_json(200, inspect_bytes)
                 return
+
+            if parsed.path == "/biometric/current":
+                now_ep = time.time()
+                now_mn = time.monotonic()
+                with biometric_lock:
+                    _purge_expired_biometric_locked(now_ep)
+                    cur = (
+                        biometric_sessions.get(active_biometric_id)
+                        if active_biometric_id
+                        else None
+                    )
+                    if cur is None and biometric_sessions:
+                        cur = max(
+                            biometric_sessions.values(),
+                            key=lambda s: s.started_at,
+                        )
+                    pub = cur.to_public_dict(now_ep, now_mn) if cur else None
+                self._send_json(
+                    200,
+                    json.dumps({"ok": True, "session": pub}, separators=(",", ":")).encode("utf-8"),
+                )
+                return
+
+            if parsed.path.startswith("/biometric/"):
+                parts = [p for p in parsed.path.split("/") if p]
+                if len(parts) == 2 and parts[0] == "biometric":
+                    bid = parts[1]
+                    if not BIOMETRIC_UUID_RE.match(bid):
+                        self._send_json(400, b'{"error":"Invalid biometric session ID."}')
+                        return
+                    now_ep = time.time()
+                    now_mn = time.monotonic()
+                    with biometric_lock:
+                        _purge_expired_biometric_locked(now_ep)
+                        sess = biometric_sessions.get(bid)
+                        is_exp = bid in expired_biometric_ids
+                        pub = sess.to_public_dict(now_ep, now_mn) if sess else None
+                    if pub is not None:
+                        self._send_json(
+                            200,
+                            json.dumps({"ok": True, "session": pub}, separators=(",", ":")).encode("utf-8"),
+                        )
+                    elif is_exp:
+                        self._send_json(
+                            410,
+                            b'{"error":"Biometric capture expired after 10 minutes and was discarded."}',
+                        )
+                    else:
+                        self._send_json(404, b'{"error":"Biometric capture session not found."}')
+                    return
+
+                if len(parts) == 3 and parts[0] == "biometric" and parts[2] == "image":
+                    bid = parts[1]
+                    if not BIOMETRIC_UUID_RE.match(bid):
+                        self._send_json(400, b'{"error":"Invalid biometric session ID."}')
+                        return
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    variant = qs.get("variant", ["portrait"])[0]
+                    now_ep = time.time()
+                    with biometric_lock:
+                        _purge_expired_biometric_locked(now_ep)
+                        sess = biometric_sessions.get(bid)
+                        is_exp = bid in expired_biometric_ids
+                        img_bytes = (
+                            (sess.best_full_jpg if variant == "full" else sess.best_portrait_jpg)
+                            if sess
+                            else None
+                        )
+                    if is_exp:
+                        self._send_json(
+                            410,
+                            b'{"error":"Biometric capture expired after 10 minutes and was discarded."}',
+                        )
+                    elif sess is None or img_bytes is None:
+                        self._send_json(404, b'{"error":"No captured biometric image available."}')
+                    else:
+                        self._send_jpeg(200, img_bytes)
+                    return
+
             self._send_json(404, b'{"error":"Not found."}')
 
         def do_POST(self) -> None:
+            nonlocal active_biometric_id
             if not self._check_auth():
                 return
             parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/biometric/start":
+                body = self._read_small_json()
+                if body is None:
+                    self._send_json(400, b'{"error":"Invalid biometric start payload."}')
+                    return
+                try:
+                    target_score = float(body.get("targetScore", 82.0))
+                except (TypeError, ValueError):
+                    target_score = 82.0
+                target_score = max(50.0, min(95.0, target_score))
+
+                try:
+                    max_dur = float(body.get("maxDurationSec", 20.0))
+                except (TypeError, ValueError):
+                    max_dur = 20.0
+                max_dur = max(5.0, min(60.0, max_dur))
+
+                try:
+                    settle_sec = float(body.get("settleSec", 2.5))
+                except (TypeError, ValueError):
+                    settle_sec = 2.5
+                settle_sec = max(1.0, min(8.0, settle_sec))
+
+                now_ep = time.time()
+                now_mn = time.monotonic()
+                new_id = str(uuid.uuid4())
+                with biometric_lock:
+                    _purge_expired_biometric_locked(now_ep)
+                    if active_biometric_id and active_biometric_id in biometric_sessions:
+                        _finalize_biometric_locked(
+                            biometric_sessions[active_biometric_id], now_ep, "replaced"
+                        )
+                    new_sess = BiometricCaptureSession(
+                        id=new_id,
+                        status="capturing",
+                        stop_reason=None,
+                        started_at=now_ep,
+                        started_mono=now_mn,
+                        completed_at=None,
+                        expires_at=None,
+                        target_score=target_score,
+                        max_duration_sec=max_dur,
+                        settle_sec=settle_sec,
+                    )
+                    biometric_sessions[new_id] = new_sess
+                    active_biometric_id = new_id
+                    pub = new_sess.to_public_dict(now_ep, now_mn)
+                log(
+                    f"Biometric capture started id={new_id} target={target_score:.1f} "
+                    f"max={max_dur:.1f}s settle={settle_sec:.1f}s"
+                )
+                self._send_json(
+                    200,
+                    json.dumps({"ok": True, "session": pub}, separators=(",", ":")).encode("utf-8"),
+                )
+                return
+
+            if parsed.path.startswith("/biometric/") and parsed.path.endswith("/stop"):
+                parts = [p for p in parsed.path.split("/") if p]
+                if len(parts) == 3 and parts[0] == "biometric" and parts[2] == "stop":
+                    bid = parts[1]
+                    if not BIOMETRIC_UUID_RE.match(bid):
+                        self._send_json(400, b'{"error":"Invalid biometric session ID."}')
+                        return
+                    now_ep = time.time()
+                    now_mn = time.monotonic()
+                    with biometric_lock:
+                        _purge_expired_biometric_locked(now_ep)
+                        sess = biometric_sessions.get(bid)
+                        is_exp = bid in expired_biometric_ids
+                        if sess is not None and sess.status == "capturing":
+                            _finalize_biometric_locked(sess, now_ep, "manual_stop")
+                        pub = sess.to_public_dict(now_ep, now_mn) if sess else None
+                    if pub is not None:
+                        self._send_json(
+                            200,
+                            json.dumps({"ok": True, "session": pub}, separators=(",", ":")).encode("utf-8"),
+                        )
+                    elif is_exp:
+                        self._send_json(
+                            410,
+                            b'{"error":"Biometric capture expired after 10 minutes and was discarded."}',
+                        )
+                    else:
+                        self._send_json(404, b'{"error":"Biometric capture session not found."}')
+                    return
+
             if parsed.path != "/infer":
                 self._send_json(404, b'{"error":"Not found."}')
                 return
@@ -1155,6 +1668,32 @@ def main() -> int:
             }
             self._send_json(200, json.dumps(resp_payload, separators=(",", ":")).encode("utf-8"))
 
+        def do_DELETE(self) -> None:
+            nonlocal active_biometric_id
+            if not self._check_auth():
+                return
+            parsed = urllib.parse.urlparse(self.path)
+            parts = [p for p in parsed.path.split("/") if p]
+            if len(parts) == 2 and parts[0] == "biometric":
+                bid = parts[1]
+                if not BIOMETRIC_UUID_RE.match(bid):
+                    self._send_json(400, b'{"error":"Invalid biometric session ID."}')
+                    return
+                now_ep = time.time()
+                with biometric_lock:
+                    _purge_expired_biometric_locked(now_ep)
+                    sess = biometric_sessions.pop(bid, None)
+                    if sess is not None:
+                        sess.best_portrait_jpg = None
+                        sess.best_full_jpg = None
+                    if active_biometric_id == bid:
+                        active_biometric_id = None
+                    expired_biometric_ids[bid] = now_ep
+                log(f"Biometric capture {bid} discarded manually")
+                self._send_json(200, b'{"ok":true,"discarded":true}')
+                return
+            self._send_json(404, b'{"error":"Not found."}')
+
     httpd = ReusableHTTPServer((FACE_API_HOST, FACE_API_PORT), FaceApiHandler)
     api_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     api_thread.start()
@@ -1203,6 +1742,7 @@ def main() -> int:
 
     while running:
         now_mono = time.monotonic()
+        now_epoch = time.time()
 
         if sync_version is None or now_mono - last_sync_at >= SYNC_INTERVAL_SEC:
             sync_from_vps(now_mono)
@@ -1222,7 +1762,90 @@ def main() -> int:
         except FileNotFoundError:
             st = None
 
-        if st is not None and st.st_mtime_ns != last_mtime_ns:
+        # Ephemeral Biometric Capture Mode (zero DB/model training, RAM-only 10m TTL)
+        cap_meta: tuple[str, int, float] | None = None
+        with biometric_lock:
+            _purge_expired_biometric_locked(now_epoch)
+            if active_biometric_id and active_biometric_id in biometric_sessions:
+                bsess = biometric_sessions[active_biometric_id]
+                if bsess.status == "capturing":
+                    cap_meta = (bsess.id, bsess.last_frame_mtime_ns, bsess.best_score)
+
+        handled_biometric_frame = False
+        is_capturing_biometric = cap_meta is not None
+        if cap_meta is not None:
+            cap_id, cap_last_mtime_ns, cur_best_score = cap_meta
+            if st is not None and st.st_mtime_ns != cap_last_mtime_ns:
+                last_mtime_ns = st.st_mtime_ns
+                handled_biometric_frame = True
+                img_bgr = cv2.imread(FRAME_PATH)
+                if img_bgr is not None:
+                    with infer_lock:
+                        detections = detector.detect(img_bgr, det_thresh=0.55)
+                    scored_candidates: list[tuple[dict, np.ndarray, np.ndarray]] = []
+                    for box, dscore, kps in detections:
+                        metrics = score_biometric_face(img_bgr, box, dscore, kps)
+                        if metrics is not None:
+                            scored_candidates.append((metrics, box, kps))
+
+                    best_frame = (
+                        max(scored_candidates, key=lambda item: item[0]["score"])
+                        if scored_candidates
+                        else None
+                    )
+                    new_portrait: bytes | None = None
+                    new_full: bytes | None = None
+                    if best_frame is not None and best_frame[0]["score"] > cur_best_score:
+                        new_portrait = encode_biometric_portrait_jpg(
+                            img_bgr, best_frame[1], best_frame[2]
+                        )
+                        new_full = encode_full_frame_jpg(img_bgr)
+
+                    with biometric_lock:
+                        sess_obj = biometric_sessions.get(cap_id)
+                        if sess_obj and sess_obj.status == "capturing":
+                            sess_obj.last_frame_mtime_ns = st.st_mtime_ns
+                            sess_obj.frames_analyzed += 1
+                            sess_obj.current_face_count = len(scored_candidates)
+                            if best_frame is not None:
+                                sess_obj.faces_evaluated += 1
+                                sess_obj.current_score = best_frame[0]["score"]
+                                if (
+                                    best_frame[0]["score"] > sess_obj.best_score
+                                    and new_portrait is not None
+                                ):
+                                    sess_obj.best_score = best_frame[0]["score"]
+                                    sess_obj.best_metrics = best_frame[0]
+                                    sess_obj.best_portrait_jpg = new_portrait
+                                    sess_obj.best_full_jpg = new_full
+                                    sess_obj.best_updated_mono = now_mono
+                                    sess_obj.best_captured_iso = datetime.now(
+                                        timezone.utc
+                                    ).isoformat()
+                                    sess_obj.best_revision += 1
+
+            with biometric_lock:
+                sess_obj = biometric_sessions.get(cap_id)
+                if sess_obj and sess_obj.status == "capturing":
+                    if (
+                        sess_obj.best_score >= max(sess_obj.target_score + 10.0, 92.0)
+                        and sess_obj.faces_evaluated >= 2
+                        and (now_mono - sess_obj.best_updated_mono) >= 1.5
+                    ):
+                        _finalize_biometric_locked(sess_obj, time.time(), "peak_locked")
+                    elif (
+                        sess_obj.best_score >= sess_obj.target_score
+                        and sess_obj.faces_evaluated >= 3
+                        and (now_mono - sess_obj.best_updated_mono) >= sess_obj.settle_sec
+                    ):
+                        _finalize_biometric_locked(sess_obj, time.time(), "target_reached")
+                    elif (now_mono - sess_obj.started_mono) >= sess_obj.max_duration_sec:
+                        _finalize_biometric_locked(sess_obj, time.time(), "timeout")
+                is_capturing_biometric = bool(
+                    sess_obj is not None and sess_obj.status == "capturing"
+                )
+
+        if not is_capturing_biometric and not handled_biometric_frame and st is not None and st.st_mtime_ns != last_mtime_ns:
             last_mtime_ns = st.st_mtime_ns
             img_bgr = cv2.imread(FRAME_PATH)
             if img_bgr is not None:
@@ -1495,7 +2118,7 @@ def main() -> int:
             )
             last_stat_at = now_mono
 
-        time.sleep(POLL_INTERVAL_SEC)
+        time.sleep(0.20 if is_capturing_biometric else POLL_INTERVAL_SEC)
 
     for sess in active_sightings.values():
         if sess.dirty and sess.frame_count > 0:
