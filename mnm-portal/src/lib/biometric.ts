@@ -27,6 +27,31 @@ export interface BiometricFaceMetrics {
   bboxNorm: [number, number, number, number];
 }
 
+export interface BiometricEmbeddingStats {
+  min: number;
+  max: number;
+  mean: number;
+  std: number;
+  norm: number;
+  bins64: number[];
+}
+
+export interface BiometricEmbeddingPayload {
+  ok: true;
+  format: string;
+  model: string;
+  detector: string;
+  dimensions: number;
+  normalized: boolean;
+  sessionId: string;
+  capturedAt: string | null;
+  expiresAt: string | null;
+  biometricScore: number | null;
+  grade: string | null;
+  embedding: number[];
+  embeddingStats: BiometricEmbeddingStats;
+}
+
 export interface BiometricSession {
   id: string;
   status: "capturing" | "completed" | "no_face";
@@ -52,6 +77,9 @@ export interface BiometricSession {
   hasBestImage: boolean;
   portraitBytes: number;
   fullFrameBytes: number;
+  hasEmbedding: boolean;
+  embeddingDim: number;
+  embeddingStats: BiometricEmbeddingStats | null;
 }
 
 export interface BiometricCurrentResponse {

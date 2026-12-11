@@ -193,11 +193,19 @@ export function ModelDiagnosticsTab({
           (tf): ScatterPointMeta => ({
             value: [tf.pcaPoint.x, tf.pcaPoint.y],
             kind: "test",
-            label: `Test #${tf.index + 1}: ${tf.classification.topMatch.name}`,
-            sub: `Fused ${tf.classification.topMatch.fusedScore.toFixed(3)} · Conf ${Math.round(
-              tf.classification.topMatch.confidence * 100
-            )}% · Det ${(tf.detScore * 100).toFixed(0)}%`,
-            cropB64: tf.cropBase64,
+            label:
+              tf.inputMode === "embedding"
+                ? `Embed Test #${tf.index + 1}: ${tf.classification.topMatch.name}`
+                : `Test #${tf.index + 1}: ${tf.classification.topMatch.name}`,
+            sub:
+              tf.inputMode === "embedding"
+                ? `Fused ${tf.classification.topMatch.fusedScore.toFixed(3)} · Conf ${Math.round(
+                    tf.classification.topMatch.confidence * 100
+                  )}% · 512-D Vector`
+                : `Fused ${tf.classification.topMatch.fusedScore.toFixed(3)} · Conf ${Math.round(
+                    tf.classification.topMatch.confidence * 100
+                  )}% · Det ${(tf.detScore * 100).toFixed(0)}%`,
+            cropB64: tf.cropBase64 || undefined,
           })
         ),
       });

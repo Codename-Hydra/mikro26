@@ -262,6 +262,15 @@ export interface TestedCandidate {
 
 export interface TestedFaceResult {
   index: number;
+  inputMode?: "image" | "embedding";
+  sourceLabel?: string;
+  embeddingMeta?: {
+    model?: string | null;
+    capturedAt?: string | null;
+    biometricScore?: number | null;
+    grade?: string | null;
+    rawNorm?: number | null;
+  };
   detScore: number;
   bboxPx: [number, number, number, number];
   bboxNorm: [number, number, number, number];
@@ -327,6 +336,7 @@ export interface TestedFaceResult {
 }
 
 export interface TestInferenceResponse {
+  inputMode?: "image" | "embedding";
   syncVersion: number;
   imageWidth: number;
   imageHeight: number;

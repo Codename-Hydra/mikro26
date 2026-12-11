@@ -731,6 +731,8 @@ class BiometricCaptureSession:
     best_metrics: dict | None = None
     best_portrait_jpg: bytes | None = None
     best_full_jpg: bytes | None = None
+    best_embedding: list[float] | None = None
+    best_embedding_stats: dict | None = None
     last_frame_mtime_ns: int = 0
 
     def to_public_dict(self, now_epoch: float, now_mono: float) -> dict:
@@ -786,6 +788,9 @@ class BiometricCaptureSession:
             "hasBestImage": has_img,
             "portraitBytes": len(self.best_portrait_jpg) if self.best_portrait_jpg else 0,
             "fullFrameBytes": len(self.best_full_jpg) if self.best_full_jpg else 0,
+            "hasEmbedding": self.best_embedding is not None,
+            "embeddingDim": len(self.best_embedding) if self.best_embedding else 0,
+            "embeddingStats": self.best_embedding_stats,
         }
 
 
@@ -1284,6 +1289,8 @@ def main() -> int:
             sess = biometric_sessions.pop(bid)
             sess.best_portrait_jpg = None
             sess.best_full_jpg = None
+            sess.best_embedding = None
+            sess.best_embedding_stats = None
             expired_biometric_ids[bid] = now_epoch
             if active_biometric_id == bid:
                 active_biometric_id = None
@@ -1297,6 +1304,8 @@ def main() -> int:
                 biometric_sessions.pop(old_sess.id, None)
                 old_sess.best_portrait_jpg = None
                 old_sess.best_full_jpg = None
+                old_sess.best_embedding = None
+                old_sess.best_embedding_stats = None
                 expired_biometric_ids[old_sess.id] = now_epoch
 
     def _finalize_biometric_locked(
@@ -1471,6 +1480,69 @@ def main() -> int:
                         self._send_json(404, b'{"error":"No captured biometric image available."}')
                     else:
                         self._send_jpeg(200, img_bytes)
+                    return
+
+                if len(parts) == 3 and parts[0] == "biometric" and parts[2] == "embedding":
+                    bid = parts[1]
+                    if not BIOMETRIC_UUID_RE.match(bid):
+                        self._send_json(400, b'{"error":"Invalid biometric session ID."}')
+                        return
+                    now_ep = time.time()
+                    emb_payload: dict | None = None
+                    with biometric_lock:
+                        _purge_expired_biometric_locked(now_ep)
+                        sess = biometric_sessions.get(bid)
+                        is_exp = bid in expired_biometric_ids
+                        if sess is not None and sess.best_embedding is not None:
+                            emb_copy = list(sess.best_embedding)
+                            stats_copy = (
+                                dict(sess.best_embedding_stats)
+                                if sess.best_embedding_stats is not None
+                                else None
+                            )
+                            emb_payload = {
+                                "ok": True,
+                                "format": "mnm-arcface-embedding-v1",
+                                "model": "w600k_mbf.onnx",
+                                "detector": "det_500m.onnx",
+                                "dimensions": len(emb_copy),
+                                "normalized": True,
+                                "sessionId": sess.id,
+                                "capturedAt": sess.best_captured_iso,
+                                "expiresAt": (
+                                    datetime.fromtimestamp(
+                                        sess.expires_at, tz=timezone.utc
+                                    ).isoformat()
+                                    if sess.expires_at is not None
+                                    else None
+                                ),
+                                "biometricScore": (
+                                    round(sess.best_score, 1)
+                                    if sess.best_score >= 0.0
+                                    else None
+                                ),
+                                "grade": (
+                                    sess.best_metrics.get("grade")
+                                    if sess.best_metrics
+                                    else None
+                                ),
+                                "embedding": emb_copy,
+                                "embeddingStats": stats_copy,
+                            }
+                    if is_exp:
+                        self._send_json(
+                            410,
+                            b'{"error":"Biometric capture expired after 10 minutes and was discarded."}',
+                        )
+                    elif emb_payload is None:
+                        self._send_json(
+                            404, b'{"error":"No captured biometric embedding available."}'
+                        )
+                    else:
+                        self._send_json(
+                            200,
+                            json.dumps(emb_payload, separators=(",", ":")).encode("utf-8"),
+                        )
                     return
 
             self._send_json(404, b'{"error":"Not found."}')
@@ -1686,6 +1758,8 @@ def main() -> int:
                     if sess is not None:
                         sess.best_portrait_jpg = None
                         sess.best_full_jpg = None
+                        sess.best_embedding = None
+                        sess.best_embedding_stats = None
                     if active_biometric_id == bid:
                         active_biometric_id = None
                     expired_biometric_ids[bid] = now_ep
@@ -1795,11 +1869,29 @@ def main() -> int:
                     )
                     new_portrait: bytes | None = None
                     new_full: bytes | None = None
+                    new_embedding: list[float] | None = None
+                    new_emb_stats: dict | None = None
                     if best_frame is not None and best_frame[0]["score"] > cur_best_score:
                         new_portrait = encode_biometric_portrait_jpg(
                             img_bgr, best_frame[1], best_frame[2]
                         )
                         new_full = encode_full_frame_jpg(img_bgr)
+                        with infer_lock:
+                            emb_res = embedder.embed(img_bgr, best_frame[2])
+                        if emb_res is not None:
+                            _, emb = emb_res
+                            new_embedding = [round(float(x), 6) for x in emb.tolist()]
+                            new_emb_stats = {
+                                "min": round(float(emb.min()), 5),
+                                "max": round(float(emb.max()), 5),
+                                "mean": round(float(emb.mean()), 5),
+                                "std": round(float(emb.std()), 5),
+                                "norm": round(float(np.linalg.norm(emb)), 6),
+                                "bins64": [
+                                    round(float(emb[i * 8 : (i + 1) * 8].mean()), 5)
+                                    for i in range(64)
+                                ],
+                            }
 
                     with biometric_lock:
                         sess_obj = biometric_sessions.get(cap_id)
@@ -1813,11 +1905,14 @@ def main() -> int:
                                 if (
                                     best_frame[0]["score"] > sess_obj.best_score
                                     and new_portrait is not None
+                                    and new_embedding is not None
                                 ):
                                     sess_obj.best_score = best_frame[0]["score"]
                                     sess_obj.best_metrics = best_frame[0]
                                     sess_obj.best_portrait_jpg = new_portrait
                                     sess_obj.best_full_jpg = new_full
+                                    sess_obj.best_embedding = new_embedding
+                                    sess_obj.best_embedding_stats = new_emb_stats
                                     sess_obj.best_updated_mono = now_mono
                                     sess_obj.best_captured_iso = datetime.now(
                                         timezone.utc

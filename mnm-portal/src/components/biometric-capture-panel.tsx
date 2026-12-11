@@ -16,9 +16,12 @@ import {
   BroadcastIcon,
   CameraIcon,
   CheckCircleIcon,
+  CheckIcon,
+  CopyIcon,
   CrosshairIcon,
   DownloadSimpleIcon,
   EyeIcon,
+  FileCodeIcon,
   PlayIcon,
   ShieldCheckIcon,
   SparkleIcon,
@@ -81,6 +84,50 @@ function triggerFileDownload(url: string, filename: string): void {
   a.remove();
 }
 
+async function copyTextToClipboard(text: string): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.left = "-9999px";
+  ta.style.top = "-9999px";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  const ok = document.execCommand("copy");
+  ta.remove();
+  if (!ok) {
+    throw new Error("Clipboard write failed.");
+  }
+}
+
+function EmbeddingActivationStrip({ bins }: { bins: number[] }) {
+  if (bins.length === 0) return null;
+  const maxAbs = Math.max(0.05, ...bins.map((b) => Math.abs(b)));
+  return (
+    <div className="grid grid-cols-[repeat(64,minmax(0,1fr))] gap-[1px] h-6 rounded border border-kumo-hairline bg-kumo-elevated p-1 items-center">
+      {bins.map((v, idx) => {
+        const norm = Math.min(1, Math.abs(v) / maxAbs);
+        const bg =
+          v >= 0
+            ? `rgba(16, 185, 129, ${(0.25 + 0.75 * norm).toFixed(2)})`
+            : `rgba(239, 68, 68, ${(0.25 + 0.75 * norm).toFixed(2)})`;
+        return (
+          <div
+            key={idx}
+            className="h-full rounded-[1px]"
+            style={{ backgroundColor: bg }}
+            title={`Dim [${idx * 8}..${idx * 8 + 7}]: ${v.toFixed(4)}`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export function BiometricCapturePanel() {
   const toast = useKumoToastManager();
   const toastRef = useRef(toast);
@@ -104,6 +151,7 @@ export function BiometricCapturePanel() {
   const [maxDurationSec, setMaxDurationSec] = useState(20);
   const [settleSec, setSettleSec] = useState("2.5");
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [copiedEmbedding, setCopiedEmbedding] = useState(false);
 
   const loadCurrent = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -342,6 +390,7 @@ export function BiometricCapturePanel() {
         throw new Error(json.error || "Could not discard captured image.");
       }
       setSession(null);
+      setCopiedEmbedding(false);
       setExpiredNotice(false);
       toastRef.current.add({
         title: "Discarded from Memory",
@@ -352,6 +401,47 @@ export function BiometricCapturePanel() {
       toastRef.current.add({
         title: "Discard failed",
         description: err instanceof Error ? err.message : "Could not discard capture.",
+        variant: "error",
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCopyEmbedding = async () => {
+    if (!session) return;
+    setBusyAction("copy-embedding");
+    try {
+      const res = await fetch(`/api/admin/biometric/${session.id}/embedding?copy=1`, {
+        cache: "no-store",
+      });
+      if (res.status === 410) {
+        setSession(null);
+        setExpiredNotice(true);
+        toastRef.current.add({
+          title: "Capture Expired",
+          description: "This biometric capture expired after 10 minutes and was discarded.",
+          variant: "warning",
+        });
+        return;
+      }
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to fetch 512-D biometric embedding.");
+      }
+      await copyTextToClipboard(JSON.stringify(json, null, 2));
+      setCopiedEmbedding(true);
+      setTimeout(() => setCopiedEmbedding(false), 2500);
+      toastRef.current.add({
+        title: "512-D ArcFace Embedding Copied",
+        description: "Paste directly into AI Model -> Test Recognition (512-D Embedding mode).",
+        variant: "success",
+      });
+    } catch (err) {
+      toastRef.current.add({
+        title: "Copy failed",
+        description:
+          err instanceof Error ? err.message : "Could not copy 512-D embedding.",
         variant: "error",
       });
     } finally {
@@ -802,6 +892,36 @@ export function BiometricCapturePanel() {
                   )}
                 </div>
 
+                {/* 512-D ArcFace Embedding Vector Strip */}
+                {isCompleted && session.hasEmbedding && (
+                  <div className="rounded-lg border border-kumo-hairline bg-kumo-elevated/40 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-kumo-strong">
+                        512-D ArcFace Embedding Vector
+                      </span>
+                      <Badge variant="info">
+                        w600k_mbf.onnx · {session.embeddingDim}-D · L2=
+                        {session.embeddingStats?.norm.toFixed(3) ?? "1.000"}
+                      </Badge>
+                    </div>
+                    {session.embeddingStats && (
+                      <EmbeddingActivationStrip bins={session.embeddingStats.bins64} />
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-kumo-subtle">
+                      <span>
+                        Exact L2-normalized vector used during face recognition; auto-discards
+                        with the portrait after 10 minutes.
+                      </span>
+                      {session.embeddingStats && (
+                        <span className="font-mono">
+                          range [{session.embeddingStats.min.toFixed(3)},{" "}
+                          {session.embeddingStats.max.toFixed(3)}]
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Download & Discard Action Bar */}
                 {isCompleted && (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-kumo-hairline pt-4">
@@ -830,6 +950,38 @@ export function BiometricCapturePanel() {
                       >
                         Download Full Frame ({formatBytes(session.fullFrameBytes)})
                       </Button>
+                      {session.hasEmbedding && (
+                        <>
+                          <Button
+                            variant="secondary"
+                            loading={busyAction === "copy-embedding"}
+                            disabled={busyAction !== null}
+                            icon={
+                              copiedEmbedding ? (
+                                <CheckIcon size={15} weight="bold" />
+                              ) : (
+                                <CopyIcon size={15} />
+                              )
+                            }
+                            onClick={() => void handleCopyEmbedding()}
+                          >
+                            {copiedEmbedding ? "Copied 512-D Vector" : "Copy 512-D Embedding"}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            disabled={busyAction !== null}
+                            icon={<FileCodeIcon size={15} />}
+                            onClick={() =>
+                              triggerFileDownload(
+                                `/api/admin/biometric/${session.id}/embedding?download=1`,
+                                `biometric-embedding-${session.id.slice(0, 8)}.json`
+                              )
+                            }
+                          >
+                            Download Embedding (.json)
+                          </Button>
+                        </>
+                      )}
                     </div>
 
                     <Button
