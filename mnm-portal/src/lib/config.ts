@@ -1,5 +1,3 @@
-import path from "path";
-
 export function getAllowedInstitutionDomain(): string {
   return (process.env.ALLOWED_INSTITUTION_DOMAIN || "student.ub.ac.id")
     .trim()
@@ -40,19 +38,9 @@ export function getFaceStorageDir(): string {
   return process.env.FACE_STORAGE_DIR?.trim() || "/var/lib/mnm-faces";
 }
 
-export function getFaceModelDir(): string {
-  return process.env.FACE_MODEL_DIR?.trim() || "/var/lib/mnm-face-models";
-}
-
-export function getFaceInferPython(): string {
-  return process.env.FACE_INFER_PYTHON?.trim() || "/opt/mnm-face-venv/bin/python";
-}
-
-export function getFaceInferScript(): string {
-  return (
-    process.env.FACE_INFER_SCRIPT?.trim() ||
-    path.join(process.cwd(), "scripts", "face_infer.py")
-  );
+export function getJetsonFaceApiUrl(): string | null {
+  const raw = process.env.JETSON_FACE_API_URL?.trim();
+  return raw ? raw.replace(/\/+$/, "") : null;
 }
 
 export function getVpnHelperPath(): string {

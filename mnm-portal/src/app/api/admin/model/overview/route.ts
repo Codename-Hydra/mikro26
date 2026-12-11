@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { query } from "@/lib/db";
-import { inspectOnnxModels, isFaceInferAvailable } from "@/lib/face-infer";
+import { getJetsonInferStatus, inspectOnnxModels } from "@/lib/face-infer";
 import {
   buildSnapshotInput,
   evaluateModelAnalytics,
@@ -78,7 +78,7 @@ export async function GET(req: Request) {
     const [
       state,
       architecture,
-      vpsInferAvailable,
+      jetsonInferStatus,
       sightingBucketsRes,
       snapshotsRes,
       auditEventsRes,
@@ -86,7 +86,7 @@ export async function GET(req: Request) {
     ] = await Promise.all([
       loadLiveFaceModelState(),
       inspectOnnxModels(),
-      isFaceInferAvailable(),
+      getJetsonInferStatus(),
       startIso
         ? query<SightingBucketRow>(
             `SELECT date_trunc('${truncUnit}', first_seen_at) AS bucket,
@@ -333,7 +333,9 @@ export async function GET(req: Request) {
         syncVersion: state.syncVersion,
         engineOnline: state.engineOnline,
         lastHeartbeatAt: state.lastHeartbeatAt,
-        vpsInferAvailable,
+        jetsonInferAvailable: jetsonInferStatus.available,
+        jetsonDetectorProvider: jetsonInferStatus.detectorProvider,
+        jetsonEmbedderProvider: jetsonInferStatus.embedderProvider,
         peopleCount: state.people.length,
         unidentifiedGroupCount: state.unidentifiedGroups.length,
         activeSampleCount: state.activeSamples.length,

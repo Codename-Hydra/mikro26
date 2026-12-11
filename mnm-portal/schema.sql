@@ -168,6 +168,8 @@ CREATE TABLE IF NOT EXISTS face_sync_meta (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   version BIGINT NOT NULL DEFAULT 1,
   last_jetson_heartbeat_at TIMESTAMPTZ,
+  jetson_infer_url TEXT,
+  model_spec_json JSONB,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

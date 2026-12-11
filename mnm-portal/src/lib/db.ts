@@ -197,6 +197,8 @@ ON CONFLICT (id) DO NOTHING;
 
 ALTER TABLE face_samples ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'camera';
 ALTER TABLE face_people ADD COLUMN IF NOT EXISTS threshold_override REAL;
+ALTER TABLE face_sync_meta ADD COLUMN IF NOT EXISTS jetson_infer_url TEXT;
+ALTER TABLE face_sync_meta ADD COLUMN IF NOT EXISTS model_spec_json JSONB;
 
 CREATE TABLE IF NOT EXISTS face_model_snapshots (
   id BIGSERIAL PRIMARY KEY,

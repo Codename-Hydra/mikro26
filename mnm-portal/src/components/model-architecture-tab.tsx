@@ -19,6 +19,7 @@ interface Props {
   architecture: {
     ok: boolean;
     liveInspected: boolean;
+    source?: "jetson_live" | "jetson_cached" | "fallback";
     models: OnnxModelDescriptor[];
   };
 }
@@ -338,7 +339,11 @@ export function ModelArchitectureTab({ architecture }: Props) {
             </span>
           </div>
           <Badge variant={architecture.liveInspected ? "success" : "outline"}>
-            {architecture.liveInspected ? "Live ONNX Introspection" : "Static Fallback Spec"}
+            {architecture.source === "jetson_live" || architecture.liveInspected
+              ? "Live Jetson CUDA Introspection"
+              : architecture.source === "jetson_cached"
+                ? "Cached Jetson ONNX Spec"
+                : "Static Fallback Spec"}
           </Badge>
         </LayerCard.Secondary>
 
@@ -528,6 +533,7 @@ export function ModelArchitectureTab({ architecture }: Props) {
                 </div>
                 <div className="text-[11px] text-kumo-subtle">
                   IR v{activeModel.irVersion} · Opset {activeModel.opsetVersion}
+                  {activeModel.executionProvider ? ` · ${activeModel.executionProvider}` : ""}
                 </div>
               </div>
               <div className="rounded-lg border border-kumo-hairline bg-kumo-base p-3 col-span-2 sm:col-span-3 lg:col-span-3">

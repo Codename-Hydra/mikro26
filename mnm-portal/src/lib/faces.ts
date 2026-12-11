@@ -257,12 +257,29 @@ export async function bumpFaceSyncVersion(client: PoolClient): Promise<number> {
   return Number(res.rows[0]?.version ?? 1);
 }
 
-export async function touchJetsonFaceHeartbeat(client: PoolClient): Promise<void> {
+const JETSON_PRIVATE_URL_RE =
+  /^http:\/\/(192\.168\.1\.\d{1,3}|192\.168\.194\.\d{1,3}):(\d{2,5})$/;
+
+export function isValidPrivateJetsonUrl(url: string): boolean {
+  const m = url.trim().match(JETSON_PRIVATE_URL_RE);
+  if (!m) return false;
+  const lastOctet = Number(m[1].split(".")[3]);
+  const port = Number(m[2]);
+  return lastOctet >= 1 && lastOctet <= 254 && port >= 1024 && port <= 65535;
+}
+
+export async function touchJetsonFaceHeartbeat(
+  client: PoolClient,
+  inferUrl?: string | null
+): Promise<void> {
+  const cleanUrl = inferUrl && isValidPrivateJetsonUrl(inferUrl) ? inferUrl.trim() : null;
   await client.query(
-    `INSERT INTO face_sync_meta (id, version, last_jetson_heartbeat_at)
-     VALUES (1, 1, NOW())
+    `INSERT INTO face_sync_meta (id, version, last_jetson_heartbeat_at, jetson_infer_url)
+     VALUES (1, 1, NOW(), $1)
      ON CONFLICT (id) DO UPDATE
-       SET last_jetson_heartbeat_at = NOW()`
+       SET last_jetson_heartbeat_at = NOW(),
+           jetson_infer_url = COALESCE($1, face_sync_meta.jetson_infer_url)`,
+    [cleanUrl]
   );
 }
 

@@ -5,7 +5,9 @@ export interface ModelSummary {
   syncVersion: number;
   engineOnline: boolean;
   lastHeartbeatAt: string | null;
-  vpsInferAvailable: boolean;
+  jetsonInferAvailable: boolean;
+  jetsonDetectorProvider: string | null;
+  jetsonEmbedderProvider: string | null;
   peopleCount: number;
   unidentifiedGroupCount: number;
   activeSampleCount: number;
@@ -215,6 +217,7 @@ export interface OnnxModelDescriptor {
   parameterCount: number;
   opCounts: Record<string, number>;
   paramByOp: Record<string, number>;
+  executionProvider?: string;
   inputs: Array<{ name: string; shape: string[]; type: string }>;
   outputs: Array<{ name: string; shape: string[]; type: string }>;
   layers: OnnxLayerSpec[];
@@ -234,6 +237,7 @@ export interface ModelOverviewResponse {
   architecture: {
     ok: boolean;
     liveInspected: boolean;
+    source?: "jetson_live" | "jetson_cached" | "fallback";
     models: OnnxModelDescriptor[];
   };
 }

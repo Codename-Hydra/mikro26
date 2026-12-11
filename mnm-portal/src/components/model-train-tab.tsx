@@ -25,7 +25,7 @@ import type { ExtractedTrainFace, PersonHealthItem } from "./model-types";
 
 interface Props {
   people: PersonHealthItem[];
-  vpsInferAvailable: boolean;
+  jetsonInferAvailable: boolean;
   seededFace: ExtractedTrainFace | null;
   onConsumeSeededFace: () => void;
   onEnrolled: () => Promise<void>;
@@ -36,7 +36,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 export function ModelTrainTab({
   people,
-  vpsInferAvailable,
+  jetsonInferAvailable,
   seededFace,
   onConsumeSeededFace,
   onEnrolled,
@@ -256,12 +256,12 @@ export function ModelTrainTab({
 
   return (
     <div className="space-y-6">
-      {!vpsInferAvailable && (
+      {!jetsonInferAvailable && (
         <Banner
           variant="default"
           icon={<WarningCircleIcon weight="fill" />}
-          title="VPS ONNX CPU Runtime Not Available"
-          description="Ensure /opt/mnm-face-venv and /var/lib/mnm-face-models/{det_500m,w600k_mbf}.onnx are provisioned on the VPS."
+          title="Jetson Orin GPU Inference API Offline"
+          description="Face extraction requires jetson-face-recog.service to be online on the Jetson (port 8775) so the sole ONNX GPU models can extract aligned embeddings."
         />
       )}
 

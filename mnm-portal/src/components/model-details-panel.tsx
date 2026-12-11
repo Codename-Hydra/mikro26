@@ -175,11 +175,17 @@ export function ModelDetailsPanel() {
             <Badge variant="outline">Jetson Offline</Badge>
           )}
           <Badge
-            variant={summary?.vpsInferAvailable ? "info" : "warning"}
+            variant={summary?.jetsonInferAvailable ? "info" : "warning"}
             className="inline-flex items-center gap-1"
           >
             <CpuIcon size={12} />
-            VPS ONNX {summary?.vpsInferAvailable ? "Ready" : "Unavailable"}
+            {summary?.jetsonInferAvailable
+              ? `Jetson GPU API: Ready (${
+                  summary.jetsonDetectorProvider === "CUDAExecutionProvider"
+                    ? "CUDA"
+                    : summary.jetsonDetectorProvider || "ONNX"
+                })`
+              : "Jetson GPU API: Offline"}
           </Badge>
           <Badge variant="primary">Model v{summary?.syncVersion ?? 1}</Badge>
           {summary?.lastHeartbeatAt && (
@@ -370,7 +376,8 @@ export function ModelDetailsPanel() {
 
             {subTab === "test" && (
               <ModelTestTab
-                vpsInferAvailable={data.summary.vpsInferAvailable}
+                jetsonInferAvailable={data.summary.jetsonInferAvailable}
+                detectorProvider={data.summary.jetsonDetectorProvider}
                 onTestedFacesChange={setTestedFaces}
                 onOpenPcaTab={() => setSubTab("diagnostics")}
                 onSendFaceToTrain={(face) => {
@@ -383,7 +390,7 @@ export function ModelDetailsPanel() {
             {subTab === "train" && (
               <ModelTrainTab
                 people={data.analytics.personHealth}
-                vpsInferAvailable={data.summary.vpsInferAvailable}
+                jetsonInferAvailable={data.summary.jetsonInferAvailable}
                 seededFace={seededTrainFace}
                 onConsumeSeededFace={() => setSeededTrainFace(null)}
                 onEnrolled={async () => {

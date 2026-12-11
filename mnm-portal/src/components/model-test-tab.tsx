@@ -20,7 +20,8 @@ import type {
 } from "./model-types";
 
 interface Props {
-  vpsInferAvailable: boolean;
+  jetsonInferAvailable: boolean;
+  detectorProvider?: string | null;
   onTestedFacesChange: (faces: TestedFaceResult[]) => void;
   onOpenPcaTab: () => void;
   onSendFaceToTrain: (face: ExtractedTrainFace) => void;
@@ -87,7 +88,8 @@ function FingerprintStrip({
 }
 
 export function ModelTestTab({
-  vpsInferAvailable,
+  jetsonInferAvailable,
+  detectorProvider,
   onTestedFacesChange,
   onOpenPcaTab,
   onSendFaceToTrain,
@@ -170,12 +172,12 @@ export function ModelTestTab({
 
   return (
     <div className="space-y-6">
-      {!vpsInferAvailable && (
+      {!jetsonInferAvailable && (
         <Banner
           variant="default"
           icon={<WarningCircleIcon weight="fill" />}
-          title="VPS ONNX CPU Runtime Not Available"
-          description="Ensure /opt/mnm-face-venv and /var/lib/mnm-face-models/{det_500m,w600k_mbf}.onnx are provisioned on the VPS."
+          title="Jetson Orin GPU Inference API Offline"
+          description="Ensure jetson-face-recog.service is running on the Jetson (port 8775) and wait for its 15s sync heartbeat."
         />
       )}
 
@@ -185,10 +187,15 @@ export function ModelTestTab({
           <div className="flex items-center gap-2">
             <FlaskIcon size={17} className="text-kumo-brand" />
             <span className="text-sm font-semibold text-kumo-strong">
-              Sandbox Inference (SCRFD-500M + ArcFace MobileFaceNet, Read-Only)
+              Jetson Orin GPU Sandbox (SCRFD-500M + ArcFace MobileFaceNet, Read-Only)
             </span>
           </div>
-          <Badge variant="outline">Does not modify database or Jetson model</Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {detectorProvider && (
+              <Badge variant="info">{detectorProvider}</Badge>
+            )}
+            <Badge variant="outline">Does not modify database or Jetson model</Badge>
+          </div>
         </LayerCard.Secondary>
 
         <LayerCard.Primary className="p-5">
@@ -219,8 +226,8 @@ export function ModelTestTab({
                 </div>
                 <div className="text-xs text-kumo-subtle">
                   {file
-                    ? `${(file.size / 1024).toFixed(1)} KB · Ready to test against current prototypes`
-                    : "Runs exact SCRFD 5-point landmark alignment & cosine matching on VPS CPU (max 8 MB)"}
+                    ? `${(file.size / 1024).toFixed(1)} KB · Ready to test against live Jetson GPU prototypes`
+                    : "Forwards image directly to Jetson Orin GPU (SCRFD + ArcFace) over ZeroTier (max 8 MB)"}
                 </div>
               </div>
             </div>
@@ -248,7 +255,7 @@ export function ModelTestTab({
               <Button
                 variant="primary"
                 loading={running}
-                disabled={!file || !vpsInferAvailable || running}
+                disabled={!file || !jetsonInferAvailable || running}
                 icon={<PlayIcon size={15} weight="fill" />}
                 onClick={() => void handleRunTest()}
               >

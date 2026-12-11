@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { getFaceIngestToken } from "@/lib/config";
 import { timingSafeEqualString } from "@/lib/crypto";
 import { query, withTransaction } from "@/lib/db";
-import { selectDiversePrototypes, touchJetsonFaceHeartbeat } from "@/lib/faces";
+import {
+  isValidPrivateJetsonUrl,
+  selectDiversePrototypes,
+  touchJetsonFaceHeartbeat,
+} from "@/lib/faces";
 
 export const dynamic = "force-dynamic";
 
@@ -65,9 +69,12 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const sinceRaw = searchParams.get("since_version");
   const sinceVersion = sinceRaw && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
+  const inferUrlRaw = searchParams.get("infer_url")?.trim() || null;
+  const validInferUrl =
+    inferUrlRaw && isValidPrivateJetsonUrl(inferUrlRaw) ? inferUrlRaw : null;
 
   const currentVersion = await withTransaction(async (client) => {
-    await touchJetsonFaceHeartbeat(client);
+    await touchJetsonFaceHeartbeat(client, validInferUrl);
     const verRes = await client.query<SyncMetaRow>(
       `SELECT version::text FROM face_sync_meta WHERE id = 1 LIMIT 1`
     );

@@ -1,16 +1,12 @@
-import { spawn } from "child_process";
-import fs from "fs/promises";
-import path from "path";
-import {
-  getFaceInferPython,
-  getFaceInferScript,
-  getFaceModelDir,
-} from "./config";
+import { getFaceIngestToken, getJetsonFaceApiUrl } from "./config";
+import { query } from "./db";
+import { isValidPrivateJetsonUrl } from "./faces";
 
 export const MAX_UPLOAD_IMAGE_BYTES = 8 * 1024 * 1024;
 const MIN_UPLOAD_IMAGE_BYTES = 100;
-const INFER_TIMEOUT_MS = 25_000;
-const MAX_STDOUT_BYTES = 12 * 1024 * 1024;
+const HEALTH_TIMEOUT_MS = 2_500;
+const INSPECT_TIMEOUT_MS = 4_000;
+const INFER_TIMEOUT_MS = 20_000;
 
 export interface InferredFace {
   index: number;
@@ -51,6 +47,10 @@ export interface FaceInferenceResult {
     alignEmbed: number;
     total: number;
   };
+  providers?: {
+    detector: string;
+    embedder: string;
+  };
   faces: InferredFace[];
 }
 
@@ -83,6 +83,7 @@ export interface OnnxModelSpec {
   parameterCount: number;
   opCounts: Record<string, number>;
   paramByOp: Record<string, number>;
+  executionProvider?: string;
   inputs: OnnxTensorDescriptor[];
   outputs: OnnxTensorDescriptor[];
   layers: OnnxLayerInfo[];
@@ -91,20 +92,20 @@ export interface OnnxModelSpec {
 export interface OnnxInspectResult {
   ok: boolean;
   liveInspected: boolean;
+  source?: "jetson_live" | "jetson_cached" | "fallback";
   models: OnnxModelSpec[];
 }
 
-const globalForInfer = globalThis as unknown as {
-  __mnmInferQueue?: Promise<unknown>;
-  __mnmOnnxInspectCache?: OnnxInspectResult;
-};
-
-function withInferMutex<T>(fn: () => Promise<T>): Promise<T> {
-  const prev = globalForInfer.__mnmInferQueue ?? Promise.resolve();
-  const next = prev.catch(() => undefined).then(fn);
-  globalForInfer.__mnmInferQueue = next.catch(() => undefined);
-  return next;
+export interface JetsonInferStatus {
+  available: boolean;
+  url: string | null;
+  detectorProvider: string | null;
+  embedderProvider: string | null;
 }
+
+const globalForInfer = globalThis as unknown as {
+  __mnmJetsonInspectCache?: { fetchedAt: number; payload: OnnxInspectResult };
+};
 
 export function isSupportedImageMagic(buf: Buffer): boolean {
   if (buf.length < 12) return false;
@@ -133,105 +134,82 @@ export function isSupportedImageMagic(buf: Buffer): boolean {
   return false;
 }
 
-export async function isFaceInferAvailable(): Promise<boolean> {
-  const pythonBin = getFaceInferPython();
-  const scriptPath = getFaceInferScript();
-  const modelDir = getFaceModelDir();
+export async function resolveJetsonInferUrl(): Promise<string | null> {
   try {
-    await Promise.all([
-      fs.access(pythonBin),
-      fs.access(scriptPath),
-      fs.access(path.join(modelDir, "det_500m.onnx")),
-      fs.access(path.join(modelDir, "w600k_mbf.onnx")),
-    ]);
-    return true;
-  } catch {
-    return false;
+    const res = await query<{ jetson_infer_url: string | null }>(
+      `SELECT jetson_infer_url FROM face_sync_meta WHERE id = 1 LIMIT 1`
+    );
+    const dbUrl = res.rows[0]?.jetson_infer_url?.trim() || null;
+    if (dbUrl && isValidPrivateJetsonUrl(dbUrl)) {
+      return dbUrl;
+    }
+  } catch (err) {
+    console.error("Failed reading jetson_infer_url:", err);
   }
+  const envUrl = getJetsonFaceApiUrl();
+  if (envUrl && isValidPrivateJetsonUrl(envUrl)) {
+    return envUrl;
+  }
+  return null;
 }
 
-function runPythonSubprocess(
-  args: string[],
-  stdinBuf?: Buffer
-): Promise<{ stdout: string; stderr: string }> {
-  const pythonBin = getFaceInferPython();
-  const scriptPath = getFaceInferScript();
-  const modelDir = getFaceModelDir();
+export async function getJetsonInferStatus(): Promise<JetsonInferStatus> {
+  const url = await resolveJetsonInferUrl();
+  if (!url) {
+    return {
+      available: false,
+      url: null,
+      detectorProvider: null,
+      embedderProvider: null,
+    };
+  }
 
-  return new Promise((resolve, reject) => {
-    const child = spawn(pythonBin, [scriptPath, ...args], {
-      env: {
-        ...process.env,
-        FACE_MODEL_DIR: modelDir,
-        OMP_NUM_THREADS: "2",
-      },
-      stdio: ["pipe", "pipe", "pipe"],
+  let token: string;
+  try {
+    token = getFaceIngestToken();
+  } catch {
+    return {
+      available: false,
+      url,
+      detectorProvider: null,
+      embedderProvider: null,
+    };
+  }
+
+  try {
+    const res = await fetch(`${url}/health`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+      cache: "no-store",
     });
-
-    const stdoutChunks: Buffer[] = [];
-    const stderrChunks: Buffer[] = [];
-    let stdoutBytes = 0;
-    let settled = false;
-
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      child.kill("SIGKILL");
-      reject(new Error(`ONNX inference timed out after ${INFER_TIMEOUT_MS}ms.`));
-    }, INFER_TIMEOUT_MS);
-
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdoutBytes += chunk.length;
-      if (stdoutBytes > MAX_STDOUT_BYTES) {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          child.kill("SIGKILL");
-          reject(new Error("ONNX inference output exceeded limit."));
-        }
-        return;
-      }
-      stdoutChunks.push(chunk);
-    });
-
-    child.stderr.on("data", (chunk: Buffer) => {
-      if (stderrChunks.reduce((s, c) => s + c.length, 0) < 64 * 1024) {
-        stderrChunks.push(chunk);
-      }
-    });
-
-    child.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(err);
-    });
-
-    child.on("close", (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
-      const stderr = Buffer.concat(stderrChunks).toString("utf8");
-      if (code !== 0) {
-        let msg = `Inference process exited with code ${code}.`;
-        try {
-          const parsedErr = JSON.parse(stderr) as { error?: string };
-          if (parsedErr.error) msg = parsedErr.error;
-        } catch {
-          if (stderr.trim()) msg = stderr.trim().slice(0, 300);
-        }
-        reject(new Error(msg));
-        return;
-      }
-      resolve({ stdout, stderr });
-    });
-
-    if (stdinBuf) {
-      child.stdin.write(stdinBuf);
+    if (!res.ok) {
+      return {
+        available: false,
+        url,
+        detectorProvider: null,
+        embedderProvider: null,
+      };
     }
-    child.stdin.end();
-  });
+    const json = (await res.json()) as {
+      ok?: boolean;
+      detectorProvider?: string;
+      embedderProvider?: string;
+    };
+    return {
+      available: Boolean(json.ok),
+      url,
+      detectorProvider: json.detectorProvider ?? null,
+      embedderProvider: json.embedderProvider ?? null,
+    };
+  } catch {
+    return {
+      available: false,
+      url,
+      detectorProvider: null,
+      embedderProvider: null,
+    };
+  }
 }
 
 export async function runFaceInference(
@@ -248,36 +226,64 @@ export async function runFaceInference(
     throw new Error("Unsupported image format. Please upload JPEG, PNG, or WebP.");
   }
 
-  const available = await isFaceInferAvailable();
-  if (!available) {
-    throw new Error("VPS ONNX face inference runtime is not configured.");
+  const url = await resolveJetsonInferUrl();
+  if (!url) {
+    throw new Error(
+      "Jetson Orin face inference API is not registered yet. Wait for the Jetson 15s sync heartbeat or check jetson-face-recog.service."
+    );
   }
 
+  const token = getFaceIngestToken();
   const detThresh = Math.max(0.2, Math.min(0.9, options?.detThresh ?? 0.45));
   const maxFaces = Math.max(1, Math.min(20, options?.maxFaces ?? 12));
 
-  return withInferMutex(async () => {
-    const { stdout } = await runPythonSubprocess(
-      [
-        "infer",
-        "--det-thresh",
-        detThresh.toFixed(2),
-        "--max-faces",
-        String(maxFaces),
-      ],
-      imageBuffer
-    );
-    const parsed = JSON.parse(stdout) as FaceInferenceResult;
-    if (!parsed.ok || !Array.isArray(parsed.faces)) {
-      throw new Error("Malformed output returned by ONNX inference.");
-    }
-    return parsed;
+  const qs = new URLSearchParams({
+    det_thresh: detThresh.toFixed(2),
+    max_faces: String(maxFaces),
   });
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${url}/infer?${qs.toString()}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/octet-stream",
+      },
+      body: new Uint8Array(imageBuffer),
+      signal: AbortSignal.timeout(INFER_TIMEOUT_MS),
+      cache: "no-store",
+    });
+  } catch (err) {
+    throw new Error(
+      `Could not reach Jetson Orin GPU inference API (${url}): ${
+        err instanceof Error ? err.message : "network timeout"
+      }`
+    );
+  }
+
+  const rawText = await resp.text();
+  let parsed: (FaceInferenceResult & { error?: string }) | null = null;
+  try {
+    parsed = JSON.parse(rawText) as FaceInferenceResult & { error?: string };
+  } catch {
+    parsed = null;
+  }
+
+  if (!resp.ok) {
+    throw new Error(parsed?.error || `Jetson inference returned HTTP ${resp.status}.`);
+  }
+  if (!parsed || !parsed.ok || !Array.isArray(parsed.faces)) {
+    throw new Error("Malformed response returned by Jetson inference API.");
+  }
+
+  return parsed;
 }
 
 const FALLBACK_INSPECT_RESULT: OnnxInspectResult = {
   ok: true,
   liveInspected: false,
+  source: "fallback",
   models: [
     {
       id: "scrfd_500m",
@@ -305,6 +311,7 @@ const FALLBACK_INSPECT_RESULT: OnnxInspectResult = {
         Resize: 2,
       },
       paramByOp: { Conv: 626330 },
+      executionProvider: "CUDAExecutionProvider",
       inputs: [{ name: "input.1", shape: ["1", "3", "?", "?"], type: "tensor(float)" }],
       outputs: [
         { name: "score_8", shape: ["12800", "1"], type: "tensor(float)" },
@@ -339,6 +346,7 @@ const FALLBACK_INSPECT_RESULT: OnnxInspectResult = {
         BatchNormalization: 1,
       },
       paramByOp: { Conv: 2116224, Gemm: 1284096, BatchNormalization: 128 },
+      executionProvider: "CUDAExecutionProvider",
       inputs: [{ name: "input.1", shape: ["None", "3", "112", "112"], type: "tensor(float)" }],
       outputs: [{ name: "516", shape: ["1", "512"], type: "tensor(float)" }],
       layers: [],
@@ -347,26 +355,61 @@ const FALLBACK_INSPECT_RESULT: OnnxInspectResult = {
 };
 
 export async function inspectOnnxModels(): Promise<OnnxInspectResult> {
-  if (globalForInfer.__mnmOnnxInspectCache) {
-    return globalForInfer.__mnmOnnxInspectCache;
+  const cachedMem = globalForInfer.__mnmJetsonInspectCache;
+  if (cachedMem && Date.now() - cachedMem.fetchedAt < 60_000) {
+    return cachedMem.payload;
   }
 
-  const available = await isFaceInferAvailable();
-  if (!available) {
-    return FALLBACK_INSPECT_RESULT;
+  const url = await resolveJetsonInferUrl();
+  if (url) {
+    try {
+      const token = getFaceIngestToken();
+      const resp = await fetch(`${url}/inspect`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(INSPECT_TIMEOUT_MS),
+        cache: "no-store",
+      });
+      if (resp.ok) {
+        const payload = (await resp.json()) as OnnxInspectResult;
+        if (payload.ok && Array.isArray(payload.models) && payload.models.length > 0) {
+          const livePayload: OnnxInspectResult = {
+            ok: true,
+            liveInspected: true,
+            source: "jetson_live",
+            models: payload.models,
+          };
+          globalForInfer.__mnmJetsonInspectCache = {
+            fetchedAt: Date.now(),
+            payload: livePayload,
+          };
+          await query(
+            `UPDATE face_sync_meta SET model_spec_json = $1::jsonb WHERE id = 1`,
+            [JSON.stringify(livePayload)]
+          ).catch(() => undefined);
+          return livePayload;
+        }
+      }
+    } catch (err) {
+      console.error("Jetson ONNX /inspect unreachable:", err);
+    }
   }
 
   try {
-    const res = await withInferMutex(async () => {
-      const { stdout } = await runPythonSubprocess(["inspect"]);
-      return JSON.parse(stdout) as OnnxInspectResult;
-    });
-    if (res.ok && Array.isArray(res.models) && res.models.length > 0) {
-      globalForInfer.__mnmOnnxInspectCache = res;
-      return res;
+    const dbRes = await query<{ model_spec_json: OnnxInspectResult | null }>(
+      `SELECT model_spec_json FROM face_sync_meta WHERE id = 1 LIMIT 1`
+    );
+    const dbSpec = dbRes.rows[0]?.model_spec_json;
+    if (dbSpec && Array.isArray(dbSpec.models) && dbSpec.models.length > 0) {
+      return {
+        ok: true,
+        liveInspected: false,
+        source: "jetson_cached",
+        models: dbSpec.models,
+      };
     }
   } catch (err) {
-    console.error("Failed live ONNX model inspect:", err);
+    console.error("Failed reading cached model_spec_json:", err);
   }
 
   return FALLBACK_INSPECT_RESULT;
