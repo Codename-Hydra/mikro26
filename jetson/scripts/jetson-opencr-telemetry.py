@@ -202,6 +202,8 @@ class OpenCRServoController:
         self.angle, self.patrol = self._load_state()
         self.target_angle = self.angle
         self.moving = False
+        self.patrol_paused = False
+        self.last_motion_mono = 0.0
         self.patrol_dir = -1 if self.angle >= 180 else 1
         self._next_tick = time.monotonic() + PATROL_TICK_SEC
         self.updated_at = datetime.now(timezone.utc).isoformat()
@@ -324,11 +326,14 @@ class OpenCRServoController:
                     self.updated_at = datetime.now(timezone.utc).isoformat()
 
                     now_step = time.monotonic()
+                    self.last_motion_mono = now_step
                     if nxt in PATROL_PAUSE_SET:
+                        self.patrol_paused = True
                         self._next_tick = now_step + PATROL_PAUSE_SEC
                         self._save_state()
                         last_save = now_step
                     else:
+                        self.patrol_paused = False
                         self._next_tick += PATROL_TICK_SEC
                         if self._next_tick < now_step - 0.2:
                             self._next_tick = now_step + PATROL_TICK_SEC
@@ -343,6 +348,8 @@ class OpenCRServoController:
                     self.updated_at = datetime.now(timezone.utc).isoformat()
 
                     now_step = time.monotonic()
+                    self.patrol_paused = False
+                    self.last_motion_mono = now_step
                     if self.angle == self.target_angle:
                         self.moving = False
                         self._save_state()
@@ -359,6 +366,8 @@ class OpenCRServoController:
     def _start_patrol_locked(self) -> None:
         self._cancel_release_locked()
         self.moving = False
+        self.patrol_paused = False
+        self.last_motion_mono = time.monotonic()
         self.target_angle = self.angle
         self._send_angle_locked(self.angle)
         self.patrol = True
@@ -370,11 +379,21 @@ class OpenCRServoController:
         self.cond.notify_all()
 
     def _meta_fields(self) -> dict:
+        in_motion = bool(self.moving or (self.patrol and not self.patrol_paused))
+        if self.last_motion_mono > 0.0:
+            ms_since = int(max(0.0, (time.monotonic() - self.last_motion_mono) * 1000.0))
+        else:
+            ms_since = 999999
+        still = (not in_motion) and (ms_since >= 350)
         return {
             "pin": self.pin,
             "gpio": self.pin,
             "backend": "opencr",
             "serialConnected": self.serial.is_connected(),
+            "inMotion": in_motion,
+            "pausedAtStop": bool(self.patrol and self.patrol_paused),
+            "still": still,
+            "msSinceLastMotion": ms_since,
             "patrolSpeedDps": PATROL_SPEED_DPS,
             "patrolPauseSec": PATROL_PAUSE_SEC,
             "patrolPauseAngles": list(PATROL_PAUSE_ANGLES),
@@ -419,8 +438,12 @@ class OpenCRServoController:
                 }
 
             if action == "patrol_off":
+                was_moving = self.patrol and not self.patrol_paused
                 self.patrol = False
+                self.patrol_paused = False
                 self.moving = False
+                if was_moving:
+                    self.last_motion_mono = time.monotonic()
                 self.target_angle = self.angle
                 self.updated_at = datetime.now(timezone.utc).isoformat()
                 self._save_state()
@@ -469,6 +492,8 @@ class OpenCRServoController:
                 if not self.moving:
                     self._next_tick = time.monotonic() + PATROL_TICK_SEC
                 self.moving = True
+                self.patrol_paused = False
+                self.last_motion_mono = time.monotonic()
 
             self.updated_at = datetime.now(timezone.utc).isoformat()
             self._save_state()

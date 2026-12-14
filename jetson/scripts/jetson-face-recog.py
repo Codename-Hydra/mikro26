@@ -61,14 +61,33 @@ SESSION_GAP_SEC = float(os.environ.get("FACE_SESSION_GAP_SEC", "60.0"))
 HTTP_TIMEOUT_SEC = float(os.environ.get("FACE_HTTP_TIMEOUT_SEC", "12.0"))
 
 DET_INPUT_SIZE = (640, 640)
-DET_THRESH = 0.65
-NMS_THRESH = 0.40
-MIN_FACE_PX = 48
-MIN_LAPLACIAN_VAR = 45.0
+DET_THRESH = float(os.environ.get("FACE_DET_THRESH", "0.50"))
+NMS_THRESH = float(os.environ.get("FACE_NMS_THRESH", "0.40"))
+MIN_FACE_PX = int(os.environ.get("FACE_MIN_PX", "20"))
+MIN_LAPLACIAN_VAR = float(os.environ.get("FACE_MIN_LAPLACIAN_VAR", "35.0"))
+LONG_RANGE_TILES = (
+    os.environ.get("FACE_LONG_RANGE_TILES", "1").strip().lower()
+    not in ("0", "false", "no")
+)
 GROUP_MATCH_THRESH = 0.48
 PENDING_MATCH_THRESH = 0.50
 PENDING_CONFIRM_FRAMES = 2
-PENDING_TTL_SEC = 8.0
+PENDING_TTL_SEC = float(os.environ.get("FACE_PENDING_TTL_SEC", "25.0"))
+
+SERVO_API_TOKEN = (
+    os.environ.get("SERVO_API_TOKEN", "").strip()
+    or AUTH_TOKEN
+)
+SERVO_STATUS_URL = os.environ.get(
+    "SERVO_STATUS_URL",
+    f"http://127.0.0.1:{os.environ.get('SERVO_API_PORT', '8765').strip() or '8765'}/status",
+).strip()
+SERVO_STILL_GATE = (
+    os.environ.get("SERVO_STILL_GATE", "1").strip().lower()
+    not in ("0", "false", "no")
+)
+SERVO_SETTLE_SEC = float(os.environ.get("SERVO_SETTLE_SEC", "0.35"))
+SERVO_STATUS_POLL_SEC = float(os.environ.get("SERVO_STATUS_POLL_SEC", "0.15"))
 
 FACE_API_HOST = os.environ.get("FACE_API_HOST", "0.0.0.0").strip() or "0.0.0.0"
 FACE_API_PORT = int(os.environ.get("FACE_API_PORT", "8775"))
@@ -196,7 +215,7 @@ class ScrfdDetector:
             self._centers[key] = centers
         return self._centers[key]
 
-    def detect(
+    def _detect_single(
         self, img_bgr: np.ndarray, det_thresh: float = DET_THRESH
     ) -> list[tuple[np.ndarray, float, np.ndarray]]:
         orig_h, orig_w = img_bgr.shape[:2]
@@ -211,7 +230,8 @@ class ScrfdDetector:
             new_h = max(1, int(round(new_w * im_ratio)))
         det_scale = float(new_h) / float(orig_h)
 
-        resized = cv2.resize(img_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+        interp = cv2.INTER_CUBIC if det_scale > 1.0 else cv2.INTER_LINEAR
+        resized = cv2.resize(img_bgr, (new_w, new_h), interpolation=interp)
         canvas = np.zeros((in_h, in_w, 3), dtype=np.uint8)
         canvas[:new_h, :new_w, :] = resized
         blob = cv2.dnn.blobFromImage(
@@ -274,6 +294,92 @@ class ScrfdDetector:
         results.sort(key=lambda item: item[1], reverse=True)
         return results
 
+    @staticmethod
+    def _build_search_tiles(orig_w: int, orig_h: int) -> list[tuple[int, int, int, int]]:
+        tiles: list[tuple[int, int, int, int]] = [(0, 0, orig_w, orig_h)]
+        if not LONG_RANGE_TILES or orig_w < 800 or orig_h < 540:
+            return tiles
+        # Two overlapping full-height square tiles (~0.89x on 720p vs 0.50x full-frame).
+        sq = min(orig_w, orig_h)
+        if sq >= 480 and orig_w > sq:
+            tiles.append((0, 0, sq, sq))
+            tiles.append((orig_w - sq, 0, orig_w, sq))
+        # Three overlapping zoomed tiles across standing/seated headroom band (~1.33x on 720p).
+        zoom_sz = max(384, min(sq, int(round(orig_h * 0.67))))
+        if orig_w >= zoom_sz + 160:
+            y0 = max(0, min(orig_h - zoom_sz, int(round(orig_h * 0.11))))
+            y1 = y0 + zoom_sz
+            mid_x = max(0, (orig_w - zoom_sz) // 2)
+            tiles.append((0, y0, zoom_sz, y1))
+            tiles.append((mid_x, y0, mid_x + zoom_sz, y1))
+            tiles.append((orig_w - zoom_sz, y0, orig_w, y1))
+        return tiles
+
+    def detect(
+        self,
+        img_bgr: np.ndarray,
+        det_thresh: float = DET_THRESH,
+        multi_scale: bool = True,
+    ) -> list[tuple[np.ndarray, float, np.ndarray]]:
+        orig_h, orig_w = img_bgr.shape[:2]
+        if not multi_scale or not LONG_RANGE_TILES:
+            return self._detect_single(img_bgr, det_thresh=det_thresh)
+
+        tiles = self._build_search_tiles(orig_w, orig_h)
+        if len(tiles) <= 1:
+            return self._detect_single(img_bgr, det_thresh=det_thresh)
+
+        cand_boxes: list[np.ndarray] = []
+        cand_scores: list[float] = []
+        cand_kpss: list[np.ndarray] = []
+        margin = 4.0
+        for x0, y0, x1, y1 in tiles:
+            crop = img_bgr if (x0 == 0 and y0 == 0 and x1 == orig_w and y1 == orig_h) else img_bgr[y0:y1, x0:x1]
+            cw = x1 - x0
+            ch = y1 - y0
+            is_full = x0 == 0 and y0 == 0 and x1 == orig_w and y1 == orig_h
+            for box, score, kps in self._detect_single(crop, det_thresh=det_thresh):
+                if not is_full:
+                    # Skip detections clipped against an interior tile edge; an adjacent tile sees the full face.
+                    if (
+                        (x0 > 0 and box[0] <= margin)
+                        or (y0 > 0 and box[1] <= margin)
+                        or (x1 < orig_w and box[2] >= cw - margin)
+                        or (y1 < orig_h and box[3] >= ch - margin)
+                    ):
+                        continue
+                mapped_box = box.copy()
+                mapped_box[0] += x0
+                mapped_box[1] += y0
+                mapped_box[2] += x0
+                mapped_box[3] += y0
+                mapped_kps = kps.copy()
+                mapped_kps[:, 0] += x0
+                mapped_kps[:, 1] += y0
+                cand_boxes.append(mapped_box)
+                cand_scores.append(score)
+                cand_kpss.append(mapped_kps)
+
+        if not cand_boxes:
+            return []
+
+        all_boxes = np.stack(cand_boxes, axis=0).astype(np.float32)
+        all_scores = np.array(cand_scores, dtype=np.float32)
+        all_kpss = np.stack(cand_kpss, axis=0).astype(np.float32)
+        order = all_scores.argsort()[::-1]
+        pre_det = np.hstack([all_boxes, all_scores[:, None]]).astype(np.float32)[order]
+        all_kpss = all_kpss[order]
+        keep = _nms(pre_det, NMS_THRESH)
+
+        results: list[tuple[np.ndarray, float, np.ndarray]] = []
+        for idx in keep:
+            box = pre_det[idx, :4]
+            score = float(pre_det[idx, 4])
+            kps = all_kpss[idx]
+            results.append((box, score, kps))
+        results.sort(key=lambda item: item[1], reverse=True)
+        return results
+
 
 class ArcFaceEmbedder:
     def __init__(self, model_path: str) -> None:
@@ -300,7 +406,9 @@ class ArcFaceEmbedder:
         )
         if mat is None:
             return None
-        aligned = cv2.warpAffine(img_bgr, mat, (112, 112), borderValue=0.0)
+        aligned = cv2.warpAffine(
+            img_bgr, mat, (112, 112), flags=cv2.INTER_CUBIC, borderValue=0.0
+        )
         blob = cv2.dnn.blobFromImage(
             aligned, 1.0 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True
         )
@@ -430,6 +538,12 @@ def evaluate_face_metrics(
 
     gray = cv2.cvtColor(aligned_112, cv2.COLOR_BGR2GRAY)
     lap_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    min_dim = min(bw, bh)
+    if min_dim >= 56.0:
+        effective_min_lap = MIN_LAPLACIAN_VAR
+    else:
+        scale_factor = min(1.0, max(0.30, min_dim / 56.0))
+        effective_min_lap = max(6.0, round(MIN_LAPLACIAN_VAR * (scale_factor ** 2.0), 1))
 
     issues: list[str] = []
     if bw < MIN_FACE_PX or bh < MIN_FACE_PX:
@@ -442,9 +556,9 @@ def evaluate_face_metrics(
         )
     if not pose_ok:
         issues.append("Extreme head yaw/roll landmark geometry")
-    if lap_var < MIN_LAPLACIAN_VAR:
+    if lap_var < effective_min_lap:
         issues.append(
-            f"Laplacian sharpness {lap_var:.1f} < {MIN_LAPLACIAN_VAR:.0f} (blurry crop)"
+            f"Laplacian sharpness {lap_var:.1f} < {effective_min_lap:.1f} (blurry crop)"
         )
     if det_score < DET_THRESH:
         issues.append(
@@ -457,7 +571,7 @@ def evaluate_face_metrics(
         and bh >= MIN_FACE_PX
         and eye_dist_ratio >= 0.16
         and pose_ok
-        and lap_var >= MIN_LAPLACIAN_VAR
+        and lap_var >= effective_min_lap
     )
 
     bbox_px = [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)]
@@ -522,7 +636,8 @@ def encode_face_crop_b64(img_bgr: np.ndarray, box: np.ndarray) -> str | None:
     if nx2 - nx1 < 16 or ny2 - ny1 < 16:
         return None
     crop = img_bgr[ny1:ny2, nx1:nx2]
-    resized = cv2.resize(crop, (160, 160), interpolation=cv2.INTER_AREA)
+    interp = cv2.INTER_CUBIC if min(crop.shape[0], crop.shape[1]) < 160 else cv2.INTER_AREA
+    resized = cv2.resize(crop, (160, 160), interpolation=interp)
     ok, enc = cv2.imencode(".jpg", resized, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
     if not ok:
         return None
@@ -1264,6 +1379,13 @@ def main() -> int:
     last_stat_at = time.monotonic()
     frames_processed = 0
     faces_detected = 0
+    frames_skipped_motion = 0
+    servo_still_cached = True
+    servo_gate_reason = "still"
+    servo_last_poll_mono = 0.0
+    servo_motion_ended_epoch = 0.0
+    servo_last_warn_mono = 0.0
+    last_motion_log_still: bool | None = None
 
     biometric_lock = threading.Lock()
     biometric_sessions: dict[str, BiometricCaptureSession] = {}
@@ -1395,6 +1517,13 @@ def main() -> int:
                     "groupCount": len(groups),
                     "framesProcessed": frames_processed,
                     "facesDetected": faces_detected,
+                    "framesSkippedMotion": frames_skipped_motion,
+                    "servoStillGate": SERVO_STILL_GATE,
+                    "servoStill": servo_still_cached,
+                    "servoGateReason": servo_gate_reason,
+                    "detThresh": DET_THRESH,
+                    "minFacePx": MIN_FACE_PX,
+                    "longRangeTiles": LONG_RANGE_TILES,
                     "modelDir": MODEL_DIR,
                     "advertisedUrl": advertised_infer_url,
                 }
@@ -1814,12 +1943,70 @@ def main() -> int:
             log(f"Face sync warning: {err}")
             last_sync_at = now_mono
 
+    def refresh_servo_still_state(now_mono: float, now_epoch: float) -> bool:
+        nonlocal servo_still_cached, servo_gate_reason, servo_last_poll_mono
+        nonlocal servo_motion_ended_epoch, servo_last_warn_mono, last_motion_log_still
+        if not SERVO_STILL_GATE:
+            servo_still_cached = True
+            servo_gate_reason = "disabled"
+            return True
+        if now_mono - servo_last_poll_mono >= SERVO_STATUS_POLL_SEC:
+            servo_last_poll_mono = now_mono
+            try:
+                req = urllib.request.Request(
+                    SERVO_STATUS_URL,
+                    method="GET",
+                    headers={
+                        "Authorization": f"Bearer {SERVO_API_TOKEN}",
+                        "User-Agent": "jetson-face-recog/1.0",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=0.5) as resp:
+                    st_json = json.loads(resp.read().decode("utf-8"))
+                moving_now = bool(st_json.get("inMotion") or st_json.get("moving"))
+                ms_since = st_json.get("msSinceLastMotion")
+                if moving_now:
+                    servo_motion_ended_epoch = now_epoch
+                    servo_still_cached = False
+                    servo_gate_reason = "moving"
+                else:
+                    if ms_since is not None:
+                        try:
+                            servo_motion_ended_epoch = now_epoch - max(
+                                0.0, float(ms_since) / 1000.0
+                            )
+                        except (TypeError, ValueError):
+                            pass
+                    settle_ms = SERVO_SETTLE_SEC * 1000.0
+                    if ms_since is not None and float(ms_since) < settle_ms:
+                        servo_still_cached = False
+                        servo_gate_reason = "settling"
+                    else:
+                        servo_still_cached = True
+                        servo_gate_reason = "still"
+            except Exception as err:
+                # Fail open if local servo status daemon is temporarily unavailable.
+                servo_still_cached = True
+                servo_gate_reason = "servo_status_unavailable"
+                if now_mono - servo_last_warn_mono >= 60.0:
+                    servo_last_warn_mono = now_mono
+                    log(f"Servo status check unavailable (failing open): {err}")
+
+        if last_motion_log_still is not None and last_motion_log_still != servo_still_cached:
+            log(
+                f"Servo gate -> {'still (face detection active)' if servo_still_cached else servo_gate_reason + ' (pausing detection)'}"
+            )
+        last_motion_log_still = servo_still_cached
+        return servo_still_cached
+
     while running:
         now_mono = time.monotonic()
         now_epoch = time.time()
 
         if sync_version is None or now_mono - last_sync_at >= SYNC_INTERVAL_SEC:
             sync_from_vps(now_mono)
+
+        servo_still = refresh_servo_still_state(now_mono, now_epoch)
 
         # Expire stale local pending clusters.
         stale_pending = [
@@ -1836,6 +2023,16 @@ def main() -> int:
         except FileNotFoundError:
             st = None
 
+        frame_post_motion = bool(
+            st is not None
+            and (
+                not SERVO_STILL_GATE
+                or servo_motion_ended_epoch <= 0.0
+                or st.st_mtime >= servo_motion_ended_epoch + SERVO_SETTLE_SEC
+            )
+        )
+        can_detect_frame = servo_still and frame_post_motion
+
         # Ephemeral Biometric Capture Mode (zero DB/model training, RAM-only 10m TTL)
         cap_meta: tuple[str, int, float] | None = None
         with biometric_lock:
@@ -1849,7 +2046,11 @@ def main() -> int:
         is_capturing_biometric = cap_meta is not None
         if cap_meta is not None:
             cap_id, cap_last_mtime_ns, cur_best_score = cap_meta
-            if st is not None and st.st_mtime_ns != cap_last_mtime_ns:
+            if not can_detect_frame:
+                if st is not None and st.st_mtime_ns != last_mtime_ns:
+                    last_mtime_ns = st.st_mtime_ns
+                    frames_skipped_motion += 1
+            elif st is not None and st.st_mtime_ns != cap_last_mtime_ns:
                 last_mtime_ns = st.st_mtime_ns
                 handled_biometric_frame = True
                 img_bgr = cv2.imread(FRAME_PATH)
@@ -1940,7 +2141,23 @@ def main() -> int:
                     sess_obj is not None and sess_obj.status == "capturing"
                 )
 
-        if not is_capturing_biometric and not handled_biometric_frame and st is not None and st.st_mtime_ns != last_mtime_ns:
+        if (
+            not is_capturing_biometric
+            and not handled_biometric_frame
+            and st is not None
+            and st.st_mtime_ns != last_mtime_ns
+            and not can_detect_frame
+        ):
+            last_mtime_ns = st.st_mtime_ns
+            frames_skipped_motion += 1
+
+        if (
+            can_detect_frame
+            and not is_capturing_biometric
+            and not handled_biometric_frame
+            and st is not None
+            and st.st_mtime_ns != last_mtime_ns
+        ):
             last_mtime_ns = st.st_mtime_ns
             img_bgr = cv2.imread(FRAME_PATH)
             if img_bgr is not None:
