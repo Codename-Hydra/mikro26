@@ -40,6 +40,7 @@ flowchart LR
 | [`jetson/`](jetson/) | Jetson Orin Nano streaming script (`jetson-rtmp-stream.sh`), OpenCR telemetry collector (`jetson-opencr-telemetry.py`), udev rules, and `systemd --user` units |
 | [`mnm-portal/`](mnm-portal/) | Microcontroller & Microprocessor Project Next.js 16 portal (`/opt/mnm-portal`) + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
 | [`mobile-app/`](mobile-app/) | Android React Native (Expo) app for CCTV live feed, continuous archive playback, date/time jump, and GPIO18 Left/Right/Patrol pan controls |
+| [`opencr/`](opencr/) | ROBOTIS OpenCR 1.0 Arduino firmware ([`dht11_opencr.ino`](opencr/dht11_opencr/dht11_opencr.ino)) reading DHT11 (`pin 4`), LDR (`A0`), and edge-polled PIR (`pin 10`) over 115200 baud NDJSON |
 | [`raspberry-pi/`](raspberry-pi/) | Production Python/Bash scripts (`/usr/local/sbin/*`), systemd units, `sysctl`, firewall (`rules.v4` incl. LAN `:1935` DNAT), `logrotate`, and `/boot/firmware/config.txt` |
 | [`vps/`](vps/) | Production VPS scripts (`cctv-s3.py`, `vpn-helper.sh`, routing scripts), systemd units/timers, `mediamtx.yml`, sanitized `nginx`/`openvpn`/`dnsmasq` configs, and `.env` templates |
 | [`web-portal/`](web-portal/) | Next.js 16 TypeScript web portal (`/opt/vpn-portal`) source code + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
