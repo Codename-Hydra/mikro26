@@ -5,7 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-Nice=5
+Nice=-5
+CPUWeight=5000
 MemoryMax=1500M
 EnvironmentFile=/home/usr1/.config/mnm-telemetry.env
 ExecStart=/home/usr1/.local/venvs/face-recog/bin/python -u /home/usr1/.local/bin/jetson-face-recog.py

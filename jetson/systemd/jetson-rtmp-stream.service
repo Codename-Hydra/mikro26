@@ -3,7 +3,11 @@ Description=Jetson Orin Webcam RTMP Stream to VPS via Pi (FFmpeg)
 
 [Service]
 Type=simple
-Nice=0
+Nice=-15
+CPUWeight=10000
+IOWeight=10000
+LimitNICE=-20
+LimitRTPRIO=99
 ExecStart=/home/usr1/.local/bin/jetson-rtmp-stream.sh
 Restart=always
 RestartSec=5

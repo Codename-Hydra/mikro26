@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+Nice=-10
+CPUWeight=8000
 EnvironmentFile=/home/usr1/.config/mnm-telemetry.env
 ExecStart=/usr/bin/python3 -u /home/usr1/.local/bin/jetson-opencr-telemetry.py
 Restart=always

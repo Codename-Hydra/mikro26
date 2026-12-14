@@ -101,12 +101,32 @@ while (( STOP == 0 )); do
   release_user_pulse
   rm -f "$FRAME_TEE_PATH" "$FIFO_PATH"
   mkfifo -m 600 "$FIFO_PATH"
-  echo "[jetson-rtmp] $(date -Iseconds) starting stream from ${VIDEO_DEV} (1280x720@15, NI=$(ps -o ni= -p $$ | tr -d ' ')) -> ${RTMP_URL} + ${FRAME_TEE_PATH}"
+  # Ensure self & helper audio/video processes run at max allowed priority (configured via system slice/watchdog)
+  renice -n -15 -p $$ >/dev/null 2>&1 || true
+
+  ARECORD_PREFIX=()
+  if chrt -r 50 true >/dev/null 2>&1; then
+    ARECORD_PREFIX+=(chrt -r 50)
+  fi
+  if ionice -c1 -n0 true >/dev/null 2>&1; then
+    ARECORD_PREFIX+=(ionice -c1 -n0)
+  elif ionice -c2 -n0 true >/dev/null 2>&1; then
+    ARECORD_PREFIX+=(ionice -c2 -n0)
+  fi
+
+  FFMPEG_PREFIX=()
+  if ionice -c1 -n2 true >/dev/null 2>&1; then
+    FFMPEG_PREFIX+=(ionice -c1 -n2)
+  elif ionice -c2 -n0 true >/dev/null 2>&1; then
+    FFMPEG_PREFIX+=(ionice -c2 -n0)
+  fi
+
+  echo "[jetson-rtmp] $(date -Iseconds) starting stream from ${VIDEO_DEV} (1280x720@15, NI=$(ps -o ni= -p $$ | tr -d ' '), audio=${ARECORD_PREFIX[*]:-default}) -> ${RTMP_URL} + ${FRAME_TEE_PATH}"
   set +e
-  arecord -D "$ALSA_DEV" -q --fatal-errors -f S16_LE -c 1 -r 48000 -B 2000000 -F 20000 -t raw - > "$FIFO_PATH" &
+  "${ARECORD_PREFIX[@]}" arecord -D "$ALSA_DEV" -q --fatal-errors -f S16_LE -c 1 -r 48000 -B 2000000 -F 20000 -t raw - > "$FIFO_PATH" &
   ARECORD_PID=$!
 
-  "$FFMPEG_BIN" -y -hide_banner -loglevel warning -stats -stats_period 60 \
+  "${FFMPEG_PREFIX[@]}" "$FFMPEG_BIN" -y -hide_banner -loglevel warning -stats -stats_period 60 \
     -use_wallclock_as_timestamps 1 -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 15 -i "$VIDEO_DEV" \
     -f s16le -ar 48000 -ac 1 -i "$FIFO_PATH" \
     -filter_complex "$FILTER_GRAPH" \
