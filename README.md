@@ -37,6 +37,7 @@ flowchart LR
 | [`docs/CCTV_AND_STORAGE.md`](docs/CCTV_AND_STORAGE.md) | Jetson Orin FFmpeg RTMP stream + OSD (and legacy Pi streamer), MediaMTX, Backblaze B2 S3 archival, Servo HTTP API + Patrol Mode, Superadmin web UI |
 | [`docs/INCIDENTS_AND_FIXES.md`](docs/INCIDENTS_AND_FIXES.md) | Root-cause analysis & fixes for Bad Gateway, browser freeze, CAT 6 1Gbps flap, ZeroTier asymmetric UDP loss, `/dev/video1` reconnect, Pi power loss, and Jetson stream freeze |
 | [`docs/MNM_PORTAL.md`](docs/MNM_PORTAL.md) | `mnm.gabrielseto.dev` portal architecture, whitelist auth, PostgreSQL schema, and OpenCR telemetry pipeline |
+| [`docs/PRESENTATION_SCRIPT_OPENCR.md`](docs/PRESENTATION_SCRIPT_OPENCR.md) | 5-speaker Indonesian video presentation & live hardware demo script (OpenCR sensors, Pin 9 mini servo, Jetson bridge, Web UI) |
 | [`jetson/`](jetson/) | Jetson Orin Nano streaming script (`jetson-rtmp-stream.sh`), OpenCR telemetry collector (`jetson-opencr-telemetry.py`), udev rules, and `systemd --user` units |
 | [`mnm-portal/`](mnm-portal/) | Microcontroller & Microprocessor Project Next.js 16 portal (`/opt/mnm-portal`) + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
 | [`mobile-app/`](mobile-app/) | Android React Native (Expo) app for CCTV live feed, continuous archive playback, date/time jump, and OpenCR Pin 9 Left/Right/Patrol pan controls |
