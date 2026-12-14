@@ -3,12 +3,12 @@
 End-to-end documentation, system configurations, and source code for the **NVIDIA Jetson Orin Nano Super** camera node, **Raspberry Pi 5** edge gateway, and **VPS** control plane powering:
 
 - **Authenticated Institutional OpenVPN + Web Portal** (`https://vpn1.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase + dnsmasq + OpenVPN) routed through ZeroTier to the Raspberry Pi home gateway (`192.168.194.50` / LAN `192.168.1.0/24`).
-- **Microcontroller & Microprocessor Project Portal** (`https://mnm.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase whitelist `@student.ub.ac.id`) featuring CCTV live feed, B2 archives, GPIO18 pan servo control, OpenCR temperature/humidity/light/PIR charts + grid heatmaps, and Jetson GPU edge face recognition with continuous admin feedback learning.
+- **Microcontroller & Microprocessor Project Portal** (`https://mnm.gabrielseto.dev`, Next.js 16 + PostgreSQL + Firebase whitelist `@student.ub.ac.id`) featuring CCTV live feed, B2 archives, OpenCR Pin 9 pan servo control, OpenCR temperature/humidity/light/PIR charts + grid heatmaps, and Jetson GPU edge face recognition with continuous admin feedback learning.
 - **Live CCTV Streaming & 3-Day Cloud Archival** (`FFmpeg` `1280x720@15` + timestamp/`RUANG KERJA HUMANOID` OSD on **Jetson Orin** → Raspberry Pi LAN `:1935` NAT forwarder → `MediaMTX` RTMP/HLS on VPS → 5-minute MP4 segments archived to **Backblaze B2** `cctv-humanoid` with 72h retention).
-- **Motorized Pan Servo Control & Patrol Mode** (`GPIO18` `pwm-pio` HTTP API on Pi, smooth `20°/s` manual motion, automated `0° ↔ 180°` patrol with 1s pauses at `0°, 30°, 60°, 90°, 120°, 150°, 180°`).
-- **Hardware Sensors & Forensics** (`DHT11` temperature/humidity on `GPIO4`, `PIR` motion on `GPIO17`, power/thermal/link interruption logging).
+- **Motorized Pan Servo Control & Patrol Mode** (OpenCR Pin `9` `TIM9_CH2` `50 Hz` PWM driven via `jetson-opencr-telemetry.py` `:8765` HTTP bridge over shared `/dev/ttyACM0`, smooth `20°/s` manual motion, automated `0° ↔ 180°` patrol with 1s pauses at `0°, 30°, 60°, 90°, 120°, 150°, 180°`).
+- **Hardware Sensors & Forensics** (`DHT11` temperature/humidity on `GPIO4`, `PIR` motion on `GPIO17` legacy Pi logs + active OpenCR sensors, power/thermal/link interruption logging).
 - **Self-Hosted RustDesk** (`hbbs` + `hbbr` server + Wayland headless `rustdesk` desktop target on Pi, accessible over OpenVPN).
-- **ROBOTIS OpenCR 1.0 USB Telemetry** (`/dev/ttyACM0` on Jetson Orin, `0483:5740` @ `115200` baud streaming DHT11, LDR, and PIR JSON to PostgreSQL via `jetson-opencr-telemetry.service`).
+- **ROBOTIS OpenCR 1.0 USB Telemetry & Servo** (`/dev/ttyACM0` on Jetson Orin, `0483:5740` @ `115200` baud bidirectional USB CDC streaming DHT11, LDR, PIR, and mini servo commands via `jetson-opencr-telemetry.service`).
 
 ---
 
@@ -23,7 +23,7 @@ flowchart LR
     Jetson["Jetson Orin Nano (192.168.1.122 DHCP)"] -->|RTMP :1935/cctv via Pi DNAT| Pi
     Pi -->|ZeroTier MASQUERADE :1935| MTX["MediaMTX on VPS (:8888 HLS + 5m MP4)"]
     MTX -->|5m upload + 72h prune| B2["Backblaze B2 (cctv-humanoid)"]
-    VPS -->|ZeroTier :8765 Bearer Auth| Servo["rpi-servo-api.py (GPIO18 pwm-pio)"]
+    VPS -->|ZeroTier via Pi :8765 Bearer Auth| Servo["jetson-opencr-telemetry.py -> OpenCR Pin 9"]
 ```
 
 ---
@@ -39,8 +39,8 @@ flowchart LR
 | [`docs/MNM_PORTAL.md`](docs/MNM_PORTAL.md) | `mnm.gabrielseto.dev` portal architecture, whitelist auth, PostgreSQL schema, and OpenCR telemetry pipeline |
 | [`jetson/`](jetson/) | Jetson Orin Nano streaming script (`jetson-rtmp-stream.sh`), OpenCR telemetry collector (`jetson-opencr-telemetry.py`), udev rules, and `systemd --user` units |
 | [`mnm-portal/`](mnm-portal/) | Microcontroller & Microprocessor Project Next.js 16 portal (`/opt/mnm-portal`) + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
-| [`mobile-app/`](mobile-app/) | Android React Native (Expo) app for CCTV live feed, continuous archive playback, date/time jump, and GPIO18 Left/Right/Patrol pan controls |
-| [`opencr/`](opencr/) | ROBOTIS OpenCR 1.0 Arduino firmware ([`dht11_opencr.ino`](opencr/dht11_opencr/dht11_opencr.ino)) reading DHT11 (`pin 4`), LDR (`A0`), and edge-polled PIR (`pin 10`) over 115200 baud NDJSON |
+| [`mobile-app/`](mobile-app/) | Android React Native (Expo) app for CCTV live feed, continuous archive playback, date/time jump, and OpenCR Pin 9 Left/Right/Patrol pan controls |
+| [`opencr/`](opencr/) | ROBOTIS OpenCR 1.0 Arduino firmware ([`dht11_opencr.ino`](opencr/dht11_opencr/dht11_opencr.ino)) reading DHT11 (`pin 4`), LDR (`A0`), edge-polled PIR (`pin 10`), and driving 3-pin mini servo (`pin 9`) over shared 115200 baud USB CDC |
 | [`raspberry-pi/`](raspberry-pi/) | Production Python/Bash scripts (`/usr/local/sbin/*`), systemd units, `sysctl`, firewall (`rules.v4` incl. LAN `:1935` DNAT), `logrotate`, and `/boot/firmware/config.txt` |
 | [`vps/`](vps/) | Production VPS scripts (`cctv-s3.py`, `vpn-helper.sh`, routing scripts), systemd units/timers, `mediamtx.yml`, sanitized `nginx`/`openvpn`/`dnsmasq` configs, and `.env` templates |
 | [`web-portal/`](web-portal/) | Next.js 16 TypeScript web portal (`/opt/vpn-portal`) source code + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |

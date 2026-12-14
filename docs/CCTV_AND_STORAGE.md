@@ -38,13 +38,14 @@ The USB webcam (`046d:081b`) was moved from the Raspberry Pi to the **NVIDIA Jet
 
 ---
 
-## 3. GPIO18 Servo HTTP API & Patrol Mode
+## 3. OpenCR Pin 9 Servo HTTP API & Patrol Mode
 
-- **Pi Daemon ([`raspberry-pi/scripts/rpi-servo-api.py`](../raspberry-pi/scripts/rpi-servo-api.py))**:
-  - Listens on `:8765` (ZeroTier `192.168.194.*` & `127.0.0.1` + Bearer token `/etc/rpi-servo/token`).
-  - Unified `_motion_loop` (`20°/s`, `1°` every `50 ms`) drives `pwm_pio@12` (`50 Hz`):
+- **Jetson-OpenCR Daemon ([`jetson/scripts/jetson-opencr-telemetry.py`](../jetson/scripts/jetson-opencr-telemetry.py))**:
+  - Migrated from the retired Raspberry Pi `GPIO18` `rpi-servo-api.py` service to Jetson Orin + OpenCR 1.0 (`SERVO_API_URL=http://192.168.1.122:8765`, routed via Pi ZeroTier).
+  - Listens on `:8765` (`192.168.194.*`, `192.168.1.*`, and `127.0.0.1` + Bearer `SERVO_API_TOKEN`) and shares the single `/dev/ttyACM0` (`115200` 8N1) USB CDC connection read-write with the OpenCR sensor collector.
+  - Unified `_motion_loop` (`20°/s`, `1°` every `50 ms`) sends `SERVO:SET:<deg>` / `SERVO:OFF` to [`dht11_opencr.ino`](../opencr/dht11_opencr/dht11_opencr.ino) driving OpenCR Pin `9` (`TIM9_CH2`, `50 Hz`, `500–2500 us`):
     - **Patrol Mode (`patrol_on` / `patrol_off`)**: continuously sweeps `0° ↔ 180°` at `20°/s`, holding `1.0s` at `0°, 30°, 60°, 90°, 120°, 150°, 180°`. Returns `HTTP 409 Conflict` on manual move attempts while active.
-    - **Manual Mode (`left`, `right`, `center`, `set`)**: non-blocking smooth ramp at `20°/s` toward `targetAngle` (redirectable mid-sweep), releasing PWM (`enable=0`) `0.75s` after settling.
+    - **Manual Mode (`left`, `right`, `center`, `set`)**: non-blocking smooth ramp at `20°/s` toward `targetAngle` (redirectable mid-sweep), releasing PWM (`SERVO:OFF`, 0% duty) `0.75s` after settling.
 - **Superadmin Web UI ([`web-portal/src/components/cctv-panel.tsx`](../web-portal/src/components/cctv-panel.tsx))**:
   - Accessible exclusively to `superadmin` users on `/admin` (`CCTV` tab).
   - Includes live HLS playback (`hls.js`), on-demand past-footage browser/streaming/download via [`web-portal/src/app/api/admin/cctv/`](../web-portal/src/app/api/admin/cctv/), Patrol Mode toggle, and smooth manual pan controls.

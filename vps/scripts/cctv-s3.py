@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CCTV Backblaze B2 S3 uploader, 3-day retention pruner, portal helper, and Pi servo bridge."""
+"""CCTV Backblaze B2 S3 uploader, 3-day retention pruner, portal helper, and OpenCR servo bridge."""
 
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -199,9 +199,9 @@ def check_hls_live():
         return False
 
 
-def call_pi_servo(cfg, method, path, payload=None):
-    base_url = cfg["PI_SERVO_URL"].rstrip("/")
-    token = cfg["PI_SERVO_TOKEN"]
+def call_servo_api(cfg, method, path, payload=None):
+    base_url = (cfg.get("SERVO_API_URL") or cfg["PI_SERVO_URL"]).rstrip("/")
+    token = cfg.get("SERVO_API_TOKEN") or cfg["PI_SERVO_TOKEN"]
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Authorization": f"Bearer {token}"}
     if data is not None:
@@ -245,7 +245,7 @@ def main():
     local_dir = cfg.get("LOCAL_RECORDINGS_DIR", "/var/lib/cctv-recordings")
 
     if args.cmd == "servo-status":
-        print(json.dumps(call_pi_servo(cfg, "GET", "/status")))
+        print(json.dumps(call_servo_api(cfg, "GET", "/status")))
         return 0
 
     if args.cmd == "servo-move":
@@ -257,7 +257,7 @@ def main():
                 payload["angle"] = args.value
             else:
                 payload["step"] = args.value
-        print(json.dumps(call_pi_servo(cfg, "POST", "/move", payload)))
+        print(json.dumps(call_servo_api(cfg, "POST", "/move", payload)))
         return 0
 
     fast_mode = args.cmd in ("list", "presign", "status", "summary")
@@ -358,7 +358,7 @@ def main():
         servo = None
         servo_err = None
         try:
-            servo = call_pi_servo(cfg, "GET", "/status")
+            servo = call_servo_api(cfg, "GET", "/status")
         except Exception as exc:
             servo_err = str(exc)
 

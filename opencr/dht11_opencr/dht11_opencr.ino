@@ -1,13 +1,13 @@
 /*
- * DHT11, LDR & Edge-Polled PIR Reader for ROBOTIS OpenCR 1.0 (NDJSON Serial Output)
+ * DHT11, LDR, Edge-Polled PIR & Mini Servo Controller for ROBOTIS OpenCR 1.0 (NDJSON Serial)
  *
- * Self-contained implementation (no external sensor or JSON libraries required).
+ * Self-contained implementation (uses built-in OpenCR drv_pwm; no external libraries required).
  * Compatible with OpenCR 1.0 Arduino core (STM32F746ZGT6 @ 216 MHz).
  *
  * Wiring (OpenCR 1.0 -> DHT11):
  *   3.3V (or 5V) -> VCC
  *   GND          -> GND
- *   Digital Pin  -> DATA (with 4.7k - 10k ohm pull-up resistor to VCC recommended)
+ *   Digital 4    -> DATA (with 4.7k - 10k ohm pull-up resistor to VCC recommended)
  *
  * Wiring (OpenCR 1.0 -> 3-Pin LDR Module):
  *   3.3V         -> VCC   (IMPORTANT: use 3.3V, OpenCR analog pins are 3.3V max)
@@ -18,14 +18,34 @@
  *   5V (or 3.3V) -> VCC   (standard HC-SR501 requires 5V on VCC; OUT is 3.3V logic)
  *   GND          -> GND
  *   Digital 10   -> OUT / SIG
+ *
+ * Wiring (OpenCR 1.0 -> 3-Pin Mini Servo, e.g., SG90 / MG90S):
+ *   5V (or external 5V PSU) -> VCC (Red)
+ *   GND (common ground)      -> GND (Brown / Black)
+ *   Digital 9 (TIM9_CH2)     -> DATA / SIG (Orange / Yellow)
+ *
+ * Serial Protocol (115200 baud, 8N1, newline-delimited over the single USB CDC port):
+ *   Outbound (OpenCR -> Jetson): {"type":"boot"| "env" | "pir" | "servo", ...}
+ *   Inbound  (Jetson -> OpenCR): SERVO:SET:<0..180> | SERVO:OFF | SERVO:STATUS
  */
 
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "drv_pwm.h"
 
 constexpr uint8_t DHT11_PIN = 4;                  // OpenCR Arduino header digital pin
 constexpr uint8_t LDR_PIN = A0;                   // OpenCR analog pin A0 (pin 16)
 constexpr uint8_t PIR_PIN = 10;                   // OpenCR Arduino header digital pin 10
+constexpr uint8_t SERVO_PIN = 9;                  // OpenCR Arduino header digital pin 9 (TIM9_CH2)
 constexpr unsigned long READ_INTERVAL_MS = 2000;  // DHT11 minimum interval: 1-2 s
+
+// 50 Hz standard RC mini servo pulse parameters (500-2500 us -> 0-180 deg)
+constexpr uint32_t SERVO_PWM_FREQ_HZ = 50;
+constexpr uint16_t SERVO_PERIOD_US = 20000;
+constexpr uint16_t SERVO_MIN_PULSE_US = 500;
+constexpr uint16_t SERVO_MAX_PULSE_US = 2500;
+constexpr uint8_t SERVO_DEFAULT_ANGLE = 90;
 
 // OpenCR STM32F746 ADC configuration (3.3V reference, 12-bit native resolution)
 constexpr uint8_t ADC_RESOLUTION_BITS = 12;
@@ -247,6 +267,107 @@ static void printEnvJson(unsigned long tsMs, const Dht11Reading &dht, const LdrR
 unsigned long lastReadMs = 0;
 uint8_t lastPirRawState = LOW;
 
+uint8_t currentServoAngle = SERVO_DEFAULT_ANGLE;
+uint16_t currentServoPulseUs = 0;
+bool servoPwmEnabled = false;
+char serialCmdBuf[64];
+uint8_t serialCmdLen = 0;
+
+static uint16_t servoAngleToPulseUs(uint8_t angle) {
+  if (angle > 180) {
+    angle = 180;
+  }
+  return static_cast<uint16_t>(
+      SERVO_MIN_PULSE_US +
+      (static_cast<uint32_t>(angle) * (SERVO_MAX_PULSE_US - SERVO_MIN_PULSE_US)) / 180UL);
+}
+
+static void servoWritePulseUs(uint16_t pulseUs) {
+  uint32_t duty16 = 0;
+  if (pulseUs > 0) {
+    duty16 = (static_cast<uint32_t>(pulseUs) * 65535UL) / SERVO_PERIOD_US;
+    if (duty16 > 65535UL) {
+      duty16 = 65535UL;
+    }
+  }
+  drv_pwm_set_duty(SERVO_PIN, 16, duty16);
+}
+
+static void servoSetAngle(uint8_t angle) {
+  if (angle > 180) {
+    angle = 180;
+  }
+  currentServoAngle = angle;
+  currentServoPulseUs = servoAngleToPulseUs(angle);
+  servoPwmEnabled = true;
+  servoWritePulseUs(currentServoPulseUs);
+}
+
+static void servoRelease() {
+  currentServoPulseUs = 0;
+  servoPwmEnabled = false;
+  servoWritePulseUs(0);
+}
+
+static void printServoJson(unsigned long tsMs) {
+  Serial.print("{\"type\":\"servo\",\"pin\":");
+  Serial.print(SERVO_PIN);
+  Serial.print(",\"angle\":");
+  Serial.print(currentServoAngle);
+  Serial.print(",\"pwm_enabled\":");
+  Serial.print(servoPwmEnabled ? "true" : "false");
+  Serial.print(",\"pulse_us\":");
+  Serial.print(currentServoPulseUs);
+  Serial.print(",\"ts_ms\":");
+  Serial.print(tsMs);
+  Serial.println("}");
+}
+
+static void handleSerialCommand(const char *cmd) {
+  if (strcmp(cmd, "SERVO:STATUS") == 0) {
+    printServoJson(millis());
+    return;
+  }
+  if (strcmp(cmd, "SERVO:OFF") == 0 || strcmp(cmd, "SERVO:RELEASE") == 0) {
+    servoRelease();
+    printServoJson(millis());
+    return;
+  }
+  if (strncmp(cmd, "SERVO:SET:", 10) == 0) {
+    char *endPtr = nullptr;
+    long parsed = strtol(cmd + 10, &endPtr, 10);
+    if (endPtr != (cmd + 10) && *endPtr == '\0') {
+      if (parsed < 0) parsed = 0;
+      if (parsed > 180) parsed = 180;
+      servoSetAngle(static_cast<uint8_t>(parsed));
+      printServoJson(millis());
+    }
+  }
+}
+
+static void pollSerialCommands() {
+  while (Serial.available() > 0) {
+    int ch = Serial.read();
+    if (ch < 0) {
+      break;
+    }
+    if (ch == '\r' || ch == '\n') {
+      if (serialCmdLen > 0) {
+        serialCmdBuf[serialCmdLen] = '\0';
+        handleSerialCommand(serialCmdBuf);
+        serialCmdLen = 0;
+      }
+      continue;
+    }
+    if (serialCmdLen < sizeof(serialCmdBuf) - 1) {
+      serialCmdBuf[serialCmdLen++] = static_cast<char>(ch);
+    } else {
+      // Drop overlong malformed line cleanly
+      serialCmdLen = 0;
+    }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   // Wait briefly for USB Serial without blocking standalone battery operation
@@ -257,17 +378,27 @@ void setup() {
   analogReadResolution(ADC_RESOLUTION_BITS); // Enable 12-bit ADC (0-4095); keep A0 in analog mode
   pinMode(DHT11_PIN, INPUT_PULLUP);
   pinMode(PIR_PIN, INPUT);
-  delay(1000); // Allow DHT11 to stabilize after power-on (note: PIR modules may need 30-60 s to warm up)
+
+  drv_pwm_set_freq(SERVO_PIN, SERVO_PWM_FREQ_HZ);
+  drv_pwm_setup(SERVO_PIN);
+  servoSetAngle(SERVO_DEFAULT_ANGLE);
+  delay(1000); // Allow DHT11 & servo initial center settle after power-on
+  servoRelease();
 
   lastPirRawState = static_cast<uint8_t>(digitalRead(PIR_PIN));
 
-  Serial.print("{\"type\":\"boot\",\"board\":\"opencr_1_0\",\"ts_ms\":");
+  Serial.print("{\"type\":\"boot\",\"board\":\"opencr_1_0\",\"servo_pin\":");
+  Serial.print(SERVO_PIN);
+  Serial.print(",\"ts_ms\":");
   Serial.print(millis());
   Serial.println("}");
 }
 
 void loop() {
   unsigned long now = millis();
+
+  // 0. Non-blocking serial command handling for mini servo on the shared USB CDC link
+  pollSerialCommands();
 
   // 1. Fast edge polling for PIR motion sensor on every loop pass
   uint8_t currentPirState = static_cast<uint8_t>(digitalRead(PIR_PIN));

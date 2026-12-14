@@ -16,10 +16,12 @@ Internet / Student Browser
        ├── MediaMTX HLS Proxy (`http://127.0.0.1:8888/cctv`)
        └── Sudo Wrapper (`/usr/local/sbin/vpn-helper.sh cctv-*`)
             ├── Backblaze B2 (`cctv-humanoid` 5-min faststart MP4s)
-            └── Raspberry Pi Servo API (ZeroTier `:8765`, GPIO18)
+            └── Jetson OpenCR Servo Bridge (`http://192.168.1.122:8765`, OpenCR Pin 9)
 
 Jetson Orin Nano (`192.168.1.122`, user `usr1`)
-  ├── `/dev/ttyACM0` -> `jetson-opencr-telemetry.service` -> `POST /api/telemetry/ingest`
+  ├── `/dev/ttyACM0` (R/W `115200` 8N1) -> `jetson-opencr-telemetry.service`
+  │     ├── Inbound `env`/`pir` -> `POST /api/telemetry/ingest`
+  │     └── `:8765` Servo HTTP API -> Outbound `SERVO:SET:<deg>`/`SERVO:OFF` (OpenCR Pin 9)
   └── `/dev/shm/jetson-cam-latest.jpg` (2 fps pre-OSD FFmpeg tee)
         -> `jetson-face-recog.service` (SCRFD + ArcFace ONNX CUDA GPU)
         -> `GET /api/faces/sync` & `POST /api/faces/ingest` (Bearer auth)
@@ -73,16 +75,18 @@ Expected CRLF JSON lines at `115200` baud:
 {"type":"pir","ts_ms":368967,"motion":true,"raw":1}
 ```
 
-Collector service ([`jetson/scripts/jetson-opencr-telemetry.py`](../jetson/scripts/jetson-opencr-telemetry.py), unit [`jetson/systemd/jetson-opencr-telemetry.service`](../jetson/systemd/jetson-opencr-telemetry.service)):
+Collector + Servo Bridge service ([`jetson/scripts/jetson-opencr-telemetry.py`](../jetson/scripts/jetson-opencr-telemetry.py), unit [`jetson/systemd/jetson-opencr-telemetry.service`](../jetson/systemd/jetson-opencr-telemetry.service)):
+- Opens `/dev/ttyACM0` read-write at `115200` baud (`8N1`) so telemetry reads and servo writes share the single USB CDC serial device without port contention.
 - Throttles `env` readings to 1 sample per `5s` (`ENV_MIN_INTERVAL_SEC=5`).
 - Queues `pir` motion events without throttling and flushes immediately (`FLUSH_INTERVAL_SEC=5` max delay).
 - Buffers up to `2000` events in memory with exponential HTTP retry backoff (`2s`–`30s`) on transient network blips.
+- Hosts the authenticated Servo HTTP API (`:8765`, `GET /status`, `POST /move`) sending `SERVO:SET:<0..180>` and `SERVO:OFF` lines to OpenCR Pin `9`.
 
 ---
 
 ## 5. Portal Features & Endpoints
 
-- **Camera, Archives & Control** (`/api/cctv`, `/api/cctv/live/[[...slug]]`, `/api/cctv/recordings/stream`, `/api/cctv/servo`): Live HLS stream, B2 archived MP4 streaming with Range seeking, and GPIO18 pan servo manual + patrol controls.
+- **Camera, Archives & Control** (`/api/cctv`, `/api/cctv/live/[[...slug]]`, `/api/cctv/recordings/stream`, `/api/cctv/servo`): Live HLS stream, B2 archived MP4 streaming with Range seeking, and OpenCR Pin `9` pan servo manual + patrol controls.
 - **Environment Dashboard** (`/api/environment?range=15m|1h|6h|24h|7d|30d`, optional `grid=1m|5m|15m|30m|1h|6h|1d` & `tzOffsetMin`, and `?format=csv`): Live KPI cards (Temperature, Humidity, Ambient Light %, PIR triggers), ECharts split/combined time-series graphs via `@cloudflare/kumo` `TimeseriesChart`, selectable-duration **Grid Heatmap** mode (period average for Temperature, Humidity, and Light %; total motion trigger count per period for PIR), PIR motion log with duration calculation, recent reading table, and CSV export.
 - **Telemetry Ingest** (`POST /api/telemetry/ingest`): Bearer-token authenticated endpoint using `TELEMETRY_INGEST_TOKEN`.
 - **People & Sightings (`GET /api/faces/sightings`, `GET /api/faces/samples/[id]/image`):** Available to all whitelisted `@student.ub.ac.id` users. Displays both named people and unidentified visitor groups (`Unidentified #N`) with snapshots, presence badges, duration, **Detection Confidence (`Det %`)**, and **Classification Confidence (`Match %`)**.

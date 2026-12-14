@@ -55,7 +55,10 @@ export async function POST(req: Request) {
           ? "cctv_patrol_disabled"
           : "cctv_servo_moved",
       targetType: "servo",
-      targetId: `gpio${result.gpio}`,
+      targetId:
+        result.backend === "opencr"
+          ? `opencr-pin${result.pin ?? result.gpio}`
+          : `gpio${result.gpio}`,
       metadata: {
         action: parsed.data.action,
         value: parsed.data.value ?? null,
@@ -63,6 +66,7 @@ export async function POST(req: Request) {
         targetAngle: result.targetAngle ?? result.angle,
         moving: Boolean(result.moving),
         patrol: Boolean(result.patrol),
+        backend: result.backend ?? null,
       },
       ipAddress: ip,
     }).catch(() => undefined);

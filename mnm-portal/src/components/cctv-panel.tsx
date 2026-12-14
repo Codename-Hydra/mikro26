@@ -262,7 +262,7 @@ export function CctvPanel() {
     } catch (err) {
       toastRef.current.add({
         title: "Servo command failed",
-        description: err instanceof Error ? err.message : "Could not reach Pi servo API.",
+        description: err instanceof Error ? err.message : "Could not reach OpenCR servo controller.",
         variant: "error",
       });
     } finally {
@@ -366,7 +366,7 @@ export function CctvPanel() {
             <div className="flex items-center gap-2">
               <SlidersHorizontalIcon size={17} className="text-kumo-brand" />
               <span className="text-sm font-semibold text-kumo-strong">
-                Pan Servo (GPIO18)
+                Pan Servo (OpenCR Pin {data?.servo?.pin ?? data?.servo?.gpio ?? 9})
               </span>
             </div>
             <div className="flex items-center gap-1.5">

@@ -41,11 +41,16 @@ export interface ServoStatusResult {
   maxAngle: number;
   defaultStep: number;
   gpio: number;
+  pin?: number;
+  backend?: string;
+  serialConnected?: boolean;
   pwmEnabled: boolean;
   patrol?: boolean;
   patrolSpeedDps?: number;
   patrolPauseSec?: number;
   patrolPauseAngles?: number[];
+  deviceReportedAngle?: number | null;
+  lastDeviceAckAt?: string | null;
   updatedAt: string;
 }
 
@@ -61,6 +66,9 @@ export interface ServoMoveResult {
   patrolPauseAngles?: number[];
   dutyNs: number;
   gpio: number;
+  pin?: number;
+  backend?: string;
+  serialConnected?: boolean;
   updatedAt: string;
 }
 
