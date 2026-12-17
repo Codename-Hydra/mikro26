@@ -1,0 +1,15 @@
+[Unit]
+Description=Raspberry Pi Arduino Uno Serial Heartbeat (ALIVE @ 115200 baud)
+After=dev-ttyACM0.device
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/rpi-arduino-heartbeat.py
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
