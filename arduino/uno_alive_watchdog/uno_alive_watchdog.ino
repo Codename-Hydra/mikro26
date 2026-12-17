@@ -1,14 +1,14 @@
 #include <Arduino.h>
 #include <string.h>
 
-// Watchdog output triggers a 700 ms HIGH pulse on D9 when no ALIVE heartbeat
-// has been received over 115200 baud serial within the past 10 seconds, then
+// Watchdog output triggers a 1000 ms (1 s) HIGH pulse on D9 when no ALIVE heartbeat
+// has been received over 115200 baud serial within the past 20 seconds, then
 // waits 2 minutes (or until the first ALIVE arrives) before checking again.
 static constexpr uint8_t WATCHDOG_PIN = 9;
 static constexpr uint8_t STATUS_LED_PIN = LED_BUILTIN;
 static constexpr uint32_t SERIAL_BAUD = 115200UL;
-static constexpr uint32_t ALIVE_TIMEOUT_MS = 10000UL;
-static constexpr uint32_t PULSE_DURATION_MS = 700UL;
+static constexpr uint32_t ALIVE_TIMEOUT_MS = 20000UL;
+static constexpr uint32_t PULSE_DURATION_MS = 1000UL;
 static constexpr uint32_t COOLDOWN_DURATION_MS = 120000UL;
 static constexpr size_t LINE_BUF_SIZE = 32;
 
@@ -120,7 +120,7 @@ void loop() {
         aliveDuringPulse = false;
         stateStartMs = now;
         state = STATE_PULSE_HIGH;
-        Serial.println(F("WATCHDOG_TRIGGER:PIN9_HIGH_700MS"));
+        Serial.println(F("WATCHDOG_TRIGGER:PIN9_HIGH_1000MS"));
       }
       break;
 
