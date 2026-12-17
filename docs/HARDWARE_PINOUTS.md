@@ -20,6 +20,13 @@ Board: **Raspberry Pi 5** (`aarch64`, Debian GNU/Linux 13 `trixie`, kernel `6.18
 
 ## 2. USB Peripherals
 
+### Arduino Uno R3 (`2341:0043`) — Pi `J2` Hardware Watchdog
+- **Current Host**: Connected to **Raspberry Pi 5** (`gabrielseto`, `192.168.194.50`).
+- **USB Enumeration**: `Arduino SA Uno R3 (CDC ACM)`, Serial `12748509806107396400`, driver `cdc_acm`.
+- **Serial Device**: `/dev/ttyACM0` and `/dev/serial/by-id/usb-Arduino__www.arduino.cc__Arduino_Uno_12748509806107396400-if00` (`115200` baud, 8N1).
+- **Wiring & Function**: Digital pin **`D9`** drives an optocoupler across the Raspberry Pi 5 **`J2`** power button header (`1000 ms` `HIGH` pulse if no `ALIVE` arrives for `20 s`, `60 s` cooldown reset on first `ALIVE`, `5 Hz` `D13` flash during pulse, EEPROM event log persisted to `/var/log/rpi-arduino-watchdog.log`).
+- **Full Documentation & Sketch**: [`docs/ARDUINO_J2_WATCHDOG.md`](ARDUINO_J2_WATCHDOG.md) & [`arduino/uno_alive_watchdog/uno_alive_watchdog.ino`](../arduino/uno_alive_watchdog/uno_alive_watchdog.ino).
+
 ### Logitech Webcam C310 (`046d:081b`)
 - **Current Host**: Connected to **NVIDIA Jetson Orin Nano Super** (`atom-desktop`, `5.15.148-tegra`, user `usr1`; previously connected to Raspberry Pi).
 - **Video**: V4L2 MJPEG `1280x720 @ 15fps` (device also supports up to `1280x960`). Resolved via `/dev/v4l/by-id/usb-046d_081b_*-video-index0` (fallback `/dev/video0`) in [`jetson/scripts/jetson-rtmp-stream.sh`](../jetson/scripts/jetson-rtmp-stream.sh) so USB re-enumeration does not break streaming.

@@ -7,6 +7,7 @@ End-to-end documentation, system configurations, and source code for the **NVIDI
 - **Live CCTV Streaming & 3-Day Cloud Archival** (`FFmpeg` `1280x720@15` + timestamp/`RUANG KERJA HUMANOID` OSD on **Jetson Orin** → Raspberry Pi LAN `:1935` NAT forwarder → `MediaMTX` RTMP/HLS on VPS → 5-minute MP4 segments archived to **Backblaze B2** `cctv-humanoid` with 72h retention).
 - **Motorized Pan Servo Control & Patrol Mode** (OpenCR Pin `9` `TIM9_CH2` `50 Hz` PWM driven via `jetson-opencr-telemetry.py` `:8765` HTTP bridge over shared `/dev/ttyACM0`, smooth `20°/s` manual motion, automated `0° ↔ 180°` patrol with 1s pauses at `0°, 30°, 60°, 90°, 120°, 150°, 180°`).
 - **Hardware Sensors & Forensics** (`DHT11` temperature/humidity on `GPIO4`, `PIR` motion on `GPIO17` legacy Pi logs + active OpenCR sensors, power/thermal/link interruption logging).
+- **Arduino Uno `J2` Hardware Watchdog** (USB CDC `/dev/ttyACM0` @ `115200` baud on Pi: `rpi-arduino-heartbeat.service` sends `ALIVE` every `1s` + UTC `TIME` sync every `10s`; Uno pulses `D9` optocoupler across Pi `J2` header for `1s` after `20s` silence with `60s` boot cooldown, storing events in EEPROM for deduplicated logging to `/var/log/rpi-arduino-watchdog.log`).
 - **Self-Hosted RustDesk** (`hbbs` + `hbbr` server + Wayland headless `rustdesk` desktop target on Pi, accessible over OpenVPN).
 - **ROBOTIS OpenCR 1.0 USB Telemetry & Servo** (`/dev/ttyACM0` on Jetson Orin, `0483:5740` @ `115200` baud bidirectional USB CDC streaming DHT11, LDR, PIR, and mini servo commands via `jetson-opencr-telemetry.service`).
 
@@ -32,7 +33,9 @@ flowchart LR
 
 | Path | Contents |
 |---|---|
-| [`docs/HARDWARE_PINOUTS.md`](docs/HARDWARE_PINOUTS.md) | Raspberry Pi 5 GPIO pinouts (`DHT11`, `PIR`, `Servo`), USB webcam (moved to Jetson Orin), OpenCR 1.0 USB status & ARM64 toolchain notes |
+| [`arduino/`](arduino/) | Arduino Uno R3 `J2` hardware watchdog firmware ([`uno_alive_watchdog.ino`](arduino/uno_alive_watchdog/uno_alive_watchdog.ino)) with `20s` `ALIVE` timeout, `1s` `D9` optocoupler pulse + `5Hz` `D13` flash, `60s` resettable cooldown, `TIME:` sync, and EEPROM event ring buffer |
+| [`docs/ARDUINO_J2_WATCHDOG.md`](docs/ARDUINO_J2_WATCHDOG.md) | Arduino Uno → Pi 5 `J2` optocoupler watchdog wiring, serial protocol, EEPROM persistence across DTR resets, permanent deduplicated logging, and flashing steps |
+| [`docs/HARDWARE_PINOUTS.md`](docs/HARDWARE_PINOUTS.md) | Raspberry Pi 5 GPIO pinouts (`DHT11`, `PIR`, `Servo`), Arduino Uno R3 `J2` watchdog, USB webcam (Jetson Orin), OpenCR 1.0 USB status & ARM64 toolchain notes |
 | [`docs/NETWORK_AND_VPN.md`](docs/NETWORK_AND_VPN.md) | OpenVPN, ZeroTier exit & Pi LAN `192.168.1.0/24` routing, Pi `:1935` RTMP NAT forwarding, VPS policy routing (`table 100`), Cloudflared, and self-hosted RustDesk |
 | [`docs/CCTV_AND_STORAGE.md`](docs/CCTV_AND_STORAGE.md) | Jetson Orin FFmpeg RTMP stream + OSD (and legacy Pi streamer), MediaMTX, Backblaze B2 S3 archival, Servo HTTP API + Patrol Mode, Superadmin web UI |
 | [`docs/INCIDENTS_AND_FIXES.md`](docs/INCIDENTS_AND_FIXES.md) | Root-cause analysis & fixes for Bad Gateway, browser freeze, CAT 6 1Gbps flap, ZeroTier asymmetric UDP loss, `/dev/video1` reconnect, Pi power loss, and Jetson stream freeze |
