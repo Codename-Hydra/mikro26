@@ -9,6 +9,7 @@ static constexpr uint8_t STATUS_LED_PIN = LED_BUILTIN;
 static constexpr uint32_t SERIAL_BAUD = 115200UL;
 static constexpr uint32_t ALIVE_TIMEOUT_MS = 20000UL;
 static constexpr uint32_t PULSE_DURATION_MS = 1000UL;
+static constexpr uint32_t PULSE_LED_BLINK_MS = 100UL;
 static constexpr uint32_t COOLDOWN_DURATION_MS = 120000UL;
 static constexpr size_t LINE_BUF_SIZE = 32;
 
@@ -21,6 +22,7 @@ enum WatchdogState : uint8_t {
 static WatchdogState state = STATE_MONITORING;
 static uint32_t lastAliveMs = 0;
 static uint32_t stateStartMs = 0;
+static uint32_t ledBlinkStartMs = 0;
 static bool aliveFresh = true;
 static bool aliveDuringPulse = false;
 
@@ -57,7 +59,9 @@ static void handleLine(uint32_t now) {
         Serial.println(F("ALIVE_RESUMED"));
       }
 
-      digitalWrite(STATUS_LED_PIN, !digitalRead(STATUS_LED_PIN));
+      if (state != STATE_PULSE_HIGH) {
+        digitalWrite(STATUS_LED_PIN, !digitalRead(STATUS_LED_PIN));
+      }
     }
   }
 
@@ -117,8 +121,10 @@ void loop() {
     case STATE_MONITORING:
       if (!aliveFresh) {
         digitalWrite(WATCHDOG_PIN, HIGH);
+        digitalWrite(STATUS_LED_PIN, HIGH);
         aliveDuringPulse = false;
         stateStartMs = now;
+        ledBlinkStartMs = now;
         state = STATE_PULSE_HIGH;
         Serial.println(F("WATCHDOG_TRIGGER:PIN9_HIGH_1000MS"));
       }
@@ -127,6 +133,7 @@ void loop() {
     case STATE_PULSE_HIGH:
       if (static_cast<uint32_t>(now - stateStartMs) >= PULSE_DURATION_MS) {
         digitalWrite(WATCHDOG_PIN, LOW);
+        digitalWrite(STATUS_LED_PIN, LOW);
         if (aliveDuringPulse) {
           aliveDuringPulse = false;
           state = STATE_MONITORING;
@@ -136,6 +143,9 @@ void loop() {
           state = STATE_COOLDOWN;
           Serial.println(F("WATCHDOG_COOLDOWN:120S"));
         }
+      } else if (static_cast<uint32_t>(now - ledBlinkStartMs) >= PULSE_LED_BLINK_MS) {
+        ledBlinkStartMs = now;
+        digitalWrite(STATUS_LED_PIN, !digitalRead(STATUS_LED_PIN));
       }
       break;
 
