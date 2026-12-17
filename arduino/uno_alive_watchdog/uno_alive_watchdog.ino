@@ -3,7 +3,7 @@
 
 // Watchdog output triggers a 300 ms HIGH pulse on D9 when no ALIVE heartbeat
 // has been received over 115200 baud serial within the past 30 seconds, then
-// waits 2 minutes before checking again.
+// waits 2 minutes (or until the first ALIVE arrives) before checking again.
 static constexpr uint8_t WATCHDOG_PIN = 9;
 static constexpr uint8_t STATUS_LED_PIN = LED_BUILTIN;
 static constexpr uint32_t SERIAL_BAUD = 115200UL;
@@ -22,6 +22,7 @@ static WatchdogState state = STATE_MONITORING;
 static uint32_t lastAliveMs = 0;
 static uint32_t stateStartMs = 0;
 static bool aliveFresh = true;
+static bool aliveDuringPulse = false;
 
 static char lineBuf[LINE_BUF_SIZE];
 static size_t lineLen = 0;
@@ -40,11 +41,22 @@ static void handleLine(uint32_t now) {
     lineBuf[lineLen] = '\0';
 
     if (strcmp(lineBuf, "ALIVE") == 0) {
+      bool wasFresh = aliveFresh;
       lastAliveMs = now;
-      if (!aliveFresh) {
+      aliveFresh = true;
+
+      if (state == STATE_COOLDOWN) {
+        state = STATE_MONITORING;
+        Serial.println(F("ALIVE_RESUMED_COOLDOWN_RESET"));
+      } else if (state == STATE_PULSE_HIGH) {
+        aliveDuringPulse = true;
+        if (!wasFresh) {
+          Serial.println(F("ALIVE_RESUMED"));
+        }
+      } else if (!wasFresh) {
         Serial.println(F("ALIVE_RESUMED"));
       }
-      aliveFresh = true;
+
       digitalWrite(STATUS_LED_PIN, !digitalRead(STATUS_LED_PIN));
     }
   }
@@ -105,6 +117,7 @@ void loop() {
     case STATE_MONITORING:
       if (!aliveFresh) {
         digitalWrite(WATCHDOG_PIN, HIGH);
+        aliveDuringPulse = false;
         stateStartMs = now;
         state = STATE_PULSE_HIGH;
         Serial.println(F("WATCHDOG_TRIGGER:PIN9_HIGH_300MS"));
@@ -114,9 +127,15 @@ void loop() {
     case STATE_PULSE_HIGH:
       if (static_cast<uint32_t>(now - stateStartMs) >= PULSE_DURATION_MS) {
         digitalWrite(WATCHDOG_PIN, LOW);
-        stateStartMs = now;
-        state = STATE_COOLDOWN;
-        Serial.println(F("WATCHDOG_COOLDOWN:120S"));
+        if (aliveDuringPulse) {
+          aliveDuringPulse = false;
+          state = STATE_MONITORING;
+          Serial.println(F("WATCHDOG_CHECK_RESUMED"));
+        } else {
+          stateStartMs = now;
+          state = STATE_COOLDOWN;
+          Serial.println(F("WATCHDOG_COOLDOWN:120S"));
+        }
       }
       break;
 
