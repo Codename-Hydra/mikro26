@@ -2,12 +2,12 @@
 #include <string.h>
 
 // Watchdog output triggers a 300 ms HIGH pulse on D9 when no ALIVE heartbeat
-// has been received over 115200 baud serial within the past 30 seconds, then
+// has been received over 115200 baud serial within the past 10 seconds, then
 // waits 2 minutes (or until the first ALIVE arrives) before checking again.
 static constexpr uint8_t WATCHDOG_PIN = 9;
 static constexpr uint8_t STATUS_LED_PIN = LED_BUILTIN;
 static constexpr uint32_t SERIAL_BAUD = 115200UL;
-static constexpr uint32_t ALIVE_TIMEOUT_MS = 30000UL;
+static constexpr uint32_t ALIVE_TIMEOUT_MS = 10000UL;
 static constexpr uint32_t PULSE_DURATION_MS = 300UL;
 static constexpr uint32_t COOLDOWN_DURATION_MS = 120000UL;
 static constexpr size_t LINE_BUF_SIZE = 32;
