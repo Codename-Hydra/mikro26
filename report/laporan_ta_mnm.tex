@@ -144,7 +144,7 @@
   \begin{figure}[htbp]
     \centering
     \IfFileExists{figures/#1}{%
-      \fbox{\includegraphics[width=0.86\textwidth,height=0.38\textheight,keepaspectratio]{figures/#1}}%
+      {\color{codeframe}\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.6pt}\fbox{\includegraphics[width=0.88\textwidth,height=0.48\textheight,keepaspectratio]{figures/#1}}}%
     }{%
       \begin{tikzpicture}
         \node[
@@ -647,8 +647,6 @@ Pemasangan sensor dan aktuator pada papan ROBOTIS OpenCR 1.0 dirancang dengan me
 
 Catatan penting dalam perancangan perangkat keras ini adalah penggunaan catu daya \textbf{3,3~V} pada modul LDR 3-pin agar keluaran tegangan pembagi tidak pernah melebihi tegangan referensi maksimum pin analog \texttt{A0} pada STM32F746. Selain itu, penggunaan \textit{common ground} antara sumber daya 5~V mini servo dengan papan OpenCR 1.0 memastikan sinyal PWM pada pin digital 9 memiliki referensi logika yang stabil.
 
-\reportfigure{01_hardware_opencr.jpg}{Dokumentasi perangkat keras aktual rangkaian ROBOTIS OpenCR 1.0 bersama sensor DHT11, LDR, PIR, mini servo 3-pin, dan koneksi USB ke Jetson Orin Nano}{Lampirkan foto rangkaian fisik OpenCR 1.0 yang memperlihatkan pengkabelan Pin 4 (DHT11), Pin A0 (LDR), Pin 10 (PIR), Pin 9 (mini servo), serta satu kabel USB menuju Jetson Orin Nano.}{fig:foto_hardware}
-
 \section{Perancangan Protokol Komunikasi Serial Dua Arah}
 
 Agar pembacaan sensor dan pengiriman perintah gerak servo tidak memerlukan dua port serial terpisah ataupun memicu konflik antar-proses di Linux, sistem menetapkan protokol komunikasi dua arah berbasis teks berbatas baris baru (\texttt{\textbackslash n}) pada \texttt{115200 bps}, 8 data bit, tanpa paritas, 1 stop bit (\texttt{8N1}) melalui antarmuka USB CDC tunggal.
@@ -877,7 +875,7 @@ Skrip \path{jetson/scripts/jetson-opencr-telemetry.py} dijalankan terus-menerus 
   \item \textbf{Servo HTTP Bridge (Port \texttt{8765}):} Server \texttt{ThreadingHTTPServer} mengekspos endpoint \texttt{GET /health}, \texttt{GET /status}, dan \texttt{POST /move} yang dilindungi validasi subnet pengirim (hanya \texttt{127.0.0.1}, \texttt{192.168.194.x}, dan \texttt{192.168.1.x}) serta pencocokan konstan (\texttt{hmac.compare\_digest}) terhadap Bearer Token.
 \end{enumerate}
 
-\reportfigure{07_jetson_telemetry_service.png}{Status layanan \texttt{jetson-opencr-telemetry.service} dan keluaran endpoint HTTP \texttt{:8765/status} pada Jetson Orin Nano}{Lampirkan tangkapan layar terminal Jetson yang menampilkan perintah \texttt{systemctl -{}-user status jetson-opencr-telemetry} beserta contoh respons JSON \texttt{curl} ke endpoint \texttt{http://127.0.0.1:8765/status}.}{fig:jetson_terminal}
+\reportfigure{07_jetson_telemetry_service.jpg}{Status layanan systemd \texttt{jetson-opencr-telemetry.service} pada Jetson Orin Nano}{Screenshot status systemd layanan bridge OpenCR di Jetson Orin Nano.}{fig:jetson_terminal}
 
 \section{Implementasi Backend Web Portal dan PostgreSQL}
 
@@ -946,10 +944,10 @@ Antarmuka web dibangun menggunakan komponen \texttt{@cloudflare/kumo} dengan duk
 
 \begin{enumerate}[leftmargin=1.8em]
   \item \textbf{Halaman Login Institusional (\texttt{login-portal.tsx}):} Menampilkan tombol \textit{Login with Your Institution} yang membuka dialog validasi domain \texttt{student.ub.ac.id} sebelum memicu alur Firebase Google Sign-In serta menangani kondisi \textit{popup blocked} dengan opsi pengalihan (\textit{redirect}).
-  \reportfigure{02_login_whitelist.png}{Tampilan halaman login portal \texttt{mnm.gabrielseto.dev} dan dialog verifikasi domain \texttt{@student.ub.ac.id}}{Lampirkan tangkapan layar halaman login utama dan/atau modal \textit{Institution Sign-In} pada browser.}{fig:ui_login}
+  \reportfigure{02_login_whitelist.jpg}{Tampilan halaman login portal \texttt{mnm.gabrielseto.dev} dengan pembatasan akses whitelist \texttt{@student.ub.ac.id}}{Screenshot halaman login utama portal web.}{fig:ui_login}
 
   \item \textbf{Panel Kontrol Pan Servo (\texttt{cctv-panel.tsx}):} Menyediakan umpan visual kamera ruangan bersama panel \textbf{Pan Servo (OpenCR Pin 9)} di sisi kanan. Pengguna dapat memantau indikator posisi sudut real-time (bilah posisi linier $180^\circ \leftrightarrow 0^\circ$), memilih ukuran langkah (\texttt{5° Fine}, \texttt{15° Std}, \texttt{30° Wide}), menekan tombol \textbf{Left / Center / Right}, memilih preset sudut cepat (\texttt{0°, 45°, 90°, 135°, 180°}), maupun mengaktifkan \textbf{Patrol Mode}. Ketika servo sedang bergerak, antarmuka otomatis melakukan \textit{polling} status setiap $750\text{ ms}$ (mode manual) atau $1200\text{ ms}$ (mode patroli).
-  \reportfigure{03_servo_control_ui.png}{Panel kendali Pan Servo (OpenCR Pin 9) beserta tampilan pemantauan visual kamera pada portal web}{Lampirkan tangkapan layar tab pertama (\textit{Camera, Archives \& Control}) yang memperlihatkan umpan kamera dan panel kontrol Pan Servo OpenCR Pin 9.}{fig:ui_servo}
+  \reportfigure{03_servo_control_ui.jpg}{Panel kendali Pan Servo (OpenCR Pin 9) beserta umpan visual kamera pada portal web}{Screenshot antarmuka kontrol Pan Servo OpenCR Pin 9 dan umpan kamera.}{fig:ui_servo}
 
   \item \textbf{Environment Dashboard} (\path{environment-panel.tsx} dan \path{environment-heatmap.tsx}): Melakukan pembaruan data otomatis setiap 5 detik dan menyajikan:
   \begin{itemize}
@@ -959,12 +957,32 @@ Antarmuka web dibangun menggunakan komponen \texttt{@cloudflare/kumo} dengan duk
     \item \textit{Grid Heatmap}: Visualisasi matriks waktu terstruktur dengan pilihan durasi per sel (\texttt{1m}, \texttt{5m}, \texttt{15m}, \texttt{30m}, \texttt{1h}, \texttt{6h}, \texttt{1d}), filter per sensor (\textit{All}, \textit{Temp}, \textit{Humidity}, \textit{Light}, \textit{PIR}), skala warna adaptif min--maks, dan bilah inspektor nilai saat sel disorot/diklik.
     \item \textit{Tabel Log PIR dan Log Pembacaan Terbaru}: Menampilkan riwayat transisi PIR lengkap dengan durasi gerakan serta 25 pembacaan lingkungan terbaru lengkap dengan status \texttt{DHT}.
   \end{itemize}
-  \reportfigure{04_env_dashboard_charts.png}{Tampilan \textit{Environment Dashboard} dengan 4 kartu KPI dan grafik deret waktu (\textit{Split Axes} / \textit{Combined})}{Lampirkan tangkapan layar bagian atas tab \textit{Environment Dashboard} yang memperlihatkan 4 kartu KPI dan grafik time-series ECharts.}{fig:ui_env_chart}
-  \reportfigure{05_env_heatmap_grid.png}{Tampilan mode \textit{Grid Heatmap} pada \textit{Environment Dashboard} beserta bilah inspektor sel periode}{Lampirkan tangkapan layar mode \textit{Grid Heatmap} pada tab \textit{Environment Dashboard} (misalnya dengan sel durasi \texttt{5m} dan semua/beberapa sensor tampil).}{fig:ui_env_heatmap}
-  \reportfigure{06_env_logs_and_csv.png}{Tampilan tabel \textit{PIR Motion Log} dan \textit{Recent Environment Log} pada bagian bawah dashboard}{Lampirkan tangkapan layar tabel \textit{PIR Motion Log} dan \textit{Recent Environment Log (Latest 25)} pada tab \textit{Environment Dashboard}.}{fig:ui_env_logs}
+  \begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[t]{0.315\textwidth}
+      \centering
+      {\color{codeframe}\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.6pt}\fbox{\includegraphics[width=\dimexpr\linewidth-1.2pt\relax]{figures/04_env_dashboard_charts.jpg}}}
+      \caption{Status strip \& kartu KPI}
+      \label{fig:ui_env_kpi}
+    \end{subfigure}\hfill
+    \begin{subfigure}[t]{0.315\textwidth}
+      \centering
+      {\color{codeframe}\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.6pt}\fbox{\includegraphics[width=\dimexpr\linewidth-1.2pt\relax]{figures/05_env_heatmap_grid.jpg}}}
+      \caption{\textit{Grid Heatmap} (sel \texttt{5m})}
+      \label{fig:ui_env_heatmap}
+    \end{subfigure}\hfill
+    \begin{subfigure}[t]{0.315\textwidth}
+      \centering
+      {\color{codeframe}\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.6pt}\fbox{\includegraphics[width=\dimexpr\linewidth-1.2pt\relax]{figures/06_env_logs_and_csv.jpg}}}
+      \caption{Log PIR \& pembacaan terbaru}
+      \label{fig:ui_env_logs}
+    \end{subfigure}
+    \caption{Tampilan \textit{Environment Dashboard} pada portal web: (a) status telemetri dan 4 kartu KPI, (b) mode \textit{Grid Heatmap} suhu periode 5 menit, dan (c) tabel \textit{PIR Motion Log} serta \textit{Recent Environment Log}}
+    \label{fig:ui_env_chart}
+  \end{figure}
 
   \item \textbf{Panel Whitelist dan Audit Log (\texttt{whitelist-panel.tsx}):} Khusus untuk role \texttt{admin}, menyediakan formulir penambahan email \texttt{@student.ub.ac.id} dengan pilihan role (\texttt{User} / \texttt{Admin}) serta catatan, tabel status login pengguna terdaftar, tombol hapus akses (kecuali akun admin utama dan akun sendiri), serta tabel 50 baris \textit{Recent Access \& Control Audit Log}.
-  \reportfigure{08_whitelist_audit_ui.png}{Tampilan panel \textit{Whitelist Management} dan tabel \textit{Recent Access \& Control Audit Log}}{Lampirkan tangkapan layar tab \textit{Whitelist Management} yang menampilkan form tambah akun, tabel daftar putih, dan log audit terbaru.}{fig:ui_whitelist}
+  \reportfigure{08_whitelist_audit_ui.jpg}{Tampilan formulir penambahan akun dan daftar pengguna terotorisasi pada panel \textit{Whitelist Management}}{Screenshot panel Whitelist Management.}{fig:ui_whitelist}
 \end{enumerate}
 
 % ============================================================================
