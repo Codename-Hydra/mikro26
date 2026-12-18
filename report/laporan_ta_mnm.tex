@@ -13,7 +13,7 @@
   right=2.5cm,
   headheight=14.5pt
 ]{geometry}
-\emergencystretch=2em
+\emergencystretch=3em
 \usepackage{setspace}
 \onehalfspacing
 
@@ -33,7 +33,8 @@
 \usepackage{subcaption}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
-\usepackage{xurl}
+\usepackage{placeins}
+\usepackage[obeyspaces,spaces]{xurl}
 \urlstyle{tt}
 \usepackage{tikz}
 \usetikzlibrary{
@@ -63,8 +64,9 @@
 % Konfigurasi header/footer
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{slateborder} Laporan Tugas Akhir Mikrokontroler dan Mikroprosesor}
-\fancyhead[R]{\small\color{slateborder} \nouppercase{\leftmark}}
+\renewcommand{\chaptermark}[1]{\markboth{\chaptername\ \thechapter.\ #1}{}}
+\fancyhead[L]{\scriptsize\color{slateborder} Sistem OpenCR 1.0 -- Portal Web MnM}
+\fancyhead[R]{\scriptsize\color{slateborder} \nouppercase{\leftmark}}
 \fancyfoot[C]{\small\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0pt}
@@ -78,8 +80,8 @@
 % Format judul bab
 \titleformat{\chapter}[display]
   {\normalfont\LARGE\bfseries\color{navyblue}\centering}
-  {\chaptertitlename\ \thechapter}{10pt}{\LARGE\MakeUppercase}
-\titlespacing*{\chapter}{0pt}{-15pt}{24pt}
+  {\MakeUppercase{\chaptertitlename}\ \thechapter}{10pt}{\LARGE\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-15pt}{22pt}
 
 \titleformat{\section}
   {\normalfont\large\bfseries\color{navyblue}}
@@ -100,7 +102,7 @@
   backgroundcolor=\color{codebg},
   frame=single,
   rulecolor=\color{codeframe},
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\footnotesize\linespread{0.92}\selectfont,
   keywordstyle=\color{codekeyword}\bfseries,
   commentstyle=\color{codecomment}\itshape,
   stringstyle=\color{codestring},
@@ -108,7 +110,7 @@
   numberstyle=\tiny\color{slateborder},
   numbersep=8pt,
   breaklines=true,
-  breakatwhitespace=false,
+  breakatwhitespace=true,
   showstringspaces=false,
   tabsize=2,
   captionpos=b,
@@ -118,7 +120,8 @@
 \lstset{style=repoCode}
 
 \lstdefinelanguage{json}{
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\footnotesize\linespread{0.92}\selectfont,
+  breakatwhitespace=false,
   morestring=[b]",
   stringstyle=\color{codestring},
   literate=
@@ -138,7 +141,7 @@
 
 % Makro gambar opsional dengan fallback frame yang rapi
 \newcommand{\reportfigure}[4]{%
-  \begin{figure}[H]
+  \begin{figure}[htbp]
     \centering
     \IfFileExists{figures/#1}{%
       \fbox{\includegraphics[width=0.86\textwidth,height=0.38\textheight,keepaspectratio]{figures/#1}}%
@@ -151,12 +154,12 @@
           fill=placeholderbg,
           rounded corners=4pt,
           minimum width=0.88\textwidth,
-          minimum height=4.2cm,
+          minimum height=3.0cm,
           text width=0.80\textwidth,
           align=center,
-          inner sep=10pt
+          inner sep=8pt
         ] {
-          {\sffamily\bfseries\color{navyblue} Slot Dokumentasi Visual: \texttt{\detokenize{figures/#1}}}\\[6pt]
+          {\sffamily\bfseries\color{navyblue} Slot Dokumentasi Visual: \texttt{\detokenize{figures/#1}}}\\[5pt]
           {\small\color{darkgray} #3}
         };
       \end{tikzpicture}%
@@ -168,9 +171,9 @@
 
 \renewcommand{\lstlistingname}{Kode}
 \renewcommand{\lstlistlistingname}{Daftar Kode}
+\AtBeginDocument{\renewcommand{\bibname}{DAFTAR PUSTAKA}}
 
 \begin{document}
-\sloppy
 
 % ============================================================================
 % HALAMAN SAMPUL
@@ -178,15 +181,15 @@
 \hypersetup{pageanchor=false}
 \begin{titlepage}
   \centering
-  \vspace*{0.8cm}
+  \vspace*{0.2cm}
   {\large\bfseries LAPORAN TUGAS AKHIR}\\[4pt]
-  {\large\bfseries MATA KULIAH MIKROKONTROLER DAN MIKROPROSESOR}\\[1.4cm]
+  {\large\bfseries MATA KULIAH MIKROKONTROLER DAN MIKROPROSESOR}\\[0.95cm]
 
   {\Large\bfseries\color{navyblue}
     RANCANG BANGUN SISTEM PEMANTAUAN LINGKUNGAN DAN\\
     KENDALI AKTUATOR PAN SERVO BERBASIS ROBOTIS OPENCR 1.0\\
     TERINTEGRASI DENGAN PORTAL MONITORING WEB REAL-TIME
-  }\\[1.5cm]
+  }\\[1.0cm]
 
   % Placeholder lambang institusi atau diagram ringkas
   \begin{tikzpicture}
@@ -195,11 +198,11 @@
       line width=1.4pt,
       fill=placeholderbg,
       rounded corners=6pt,
-      minimum width=4.4cm,
-      minimum height=4.4cm,
+      minimum width=3.8cm,
+      minimum height=3.6cm,
       align=center
     ] {
-      \begin{tikzpicture}[scale=0.85]
+      \begin{tikzpicture}[scale=0.82]
         \draw[navyblue, line width=1.2pt, fill=white] (-1.4,-1.0) rectangle (1.4,1.0);
         \node[navyblue, font=\sffamily\bfseries\small] at (0,0.45) {OpenCR 1.0};
         \node[slateborder, font=\ttfamily\scriptsize] at (0,0.0) {STM32F746ZGT6};
@@ -212,8 +215,8 @@
     };
   \end{tikzpicture}
 
-  \vspace{1.4cm}
-  {\normalsize Disusun oleh Kelompok [Nomor Kelompok]:}\\[0.5cm]
+  \vspace{0.95cm}
+  {\normalsize Disusun oleh Kelompok [Nomor Kelompok]:}\\[0.35cm]
   \begin{tabular}{@{}p{6.8cm}l@{}}
     1. [Nama Lengkap Anggota 1] & (NIM. [NIM Anggota 1]) \\
     2. [Nama Lengkap Anggota 2] & (NIM. [NIM Anggota 2]) \\
@@ -223,7 +226,7 @@
   \end{tabular}
 
   \vfill
-  {\normalsize Dosen Pengampu: [Nama Dosen Pengampu, Gelar]}\\[1.0cm]
+  {\normalsize Dosen Pengampu: [Nama Dosen Pengampu, Gelar]}\\[0.55cm]
   {\large\bfseries UNIVERSITAS BRAWIJAYA}\\
   {\normalsize MALANG}\\
   {\normalsize 2026}
@@ -310,7 +313,7 @@ Berdasarkan latar belakang tersebut, rumusan masalah dalam tugas akhir ini adala
 Tujuan dari penyusunan proyek dan laporan tugas akhir ini adalah:
 \begin{enumerate}[leftmargin=1.8em]
   \item Mengimplementasikan firmware OpenCR 1.0 yang mandiri (\textit{self-contained}) untuk akuisisi sensor DHT11 (Pin 4), LDR (Pin \texttt{A0}), PIR (Pin 10), dan kendali mini servo 3-pin berbasis \texttt{drv\_pwm} (Pin 9 / \texttt{TIM9\_CH2}).
-  \item Menerapkan protokol komunikasi serial dua arah NDJSON--teks pada satu kabel USB CDC (\texttt{/dev/ttyACM0}) beserta layanan tunggal \texttt{jetson-opencr-telemetry.py} yang menjembatani pembacaan sensor dan HTTP API kontrol servo pada port 8765.
+  \item Menerapkan protokol komunikasi serial dua arah NDJSON--teks pada satu kabel USB CDC (\texttt{/dev/ttyACM0}) beserta layanan tunggal \path{jetson-opencr-telemetry.py} yang menjembatani pembacaan sensor dan HTTP API kontrol servo pada port 8765.
   \item Membangun alur penyimpanan dan agregasi telemetri pada basis data PostgreSQL 17 (\texttt{env\_readings}, \texttt{pir\_events}, \texttt{audit\_logs}, \texttt{allowed\_emails}, \texttt{users}).
   \item Menyediakan portal web \texttt{mnm.gabrielseto.dev} yang terlindungi autentikasi Google institusional \texttt{@student.ub.ac.id}, dilengkapi antarmuka kontrol Pan Servo (manual dan mode patroli) serta \textit{Environment Dashboard} interaktif.
 \end{enumerate}
@@ -328,12 +331,12 @@ Hasil dari proyek tugas akhir ini memberikan beberapa manfaat praktis dan akadem
 
 Laporan tugas akhir ini disusun dalam enam bab dengan sistematika sebagai berikut:
 \begin{description}[leftmargin=2em,style=nextline]
-  \item[BAB I PENDAHULUAN] Memuat latar belakang permasalahan, rumusan masalah, tujuan perancangan, manfaat proyek, dan sistematika penulisan laporan.
-  \item[BAB II TINJAUAN PUSTAKA DAN KOMPONEN SISTEM] Menguraikan landasan teori perangkat keras dan perangkat lunak yang digunakan, mencakup ROBOTIS OpenCR 1.0, DHT11, LDR, PIR, mini servo PWM 50~Hz, komunikasi USB CDC/NDJSON, PostgreSQL, serta arsitektur web Next.js.
-  \item[BAB III PERANCANGAN SISTEM] Membahas rancangan arsitektur \textit{end-to-end}, skema pengkabelan OpenCR 1.0, definisi protokol serial dua arah, mesin keadaan kendali servo, perancangan tabel PostgreSQL, serta alur autentikasi dan kontrol akses web.
-  \item[BAB IV IMPLEMENTASI SISTEM] Memaparkan realisasi teknis pada firmware \texttt{dht11\_opencr.ino}, layanan bridge \texttt{jetson-opencr-telemetry.py}, endpoint API backend Next.js, konfigurasi layanan sistem, dan komponen antarmuka web pengguna.
-  \item[BAB V PENGUJIAN DAN ANALISIS] Menyajikan skenario verifikasi fungsional, pengujian parameter akuisisi sensor dan PWM servo, analisis ketahanan pipeline telemetri, serta analisis rancangan migrasi kontrol servo dan efisiensi protokol.
-  \item[BAB VI PENUTUP] Berisi kesimpulan keseluruhan hasil implementasi sistem serta saran pengembangan lebih lanjut.
+  \item[BAB 1 PENDAHULUAN] Memuat latar belakang permasalahan, rumusan masalah, tujuan perancangan, manfaat proyek, dan sistematika penulisan laporan.
+  \item[BAB 2 TINJAUAN PUSTAKA DAN KOMPONEN SISTEM] Menguraikan landasan teori perangkat keras dan perangkat lunak yang digunakan, mencakup ROBOTIS OpenCR 1.0, DHT11, LDR, PIR, mini servo PWM 50~Hz, komunikasi USB CDC/NDJSON, PostgreSQL, serta arsitektur web Next.js.
+  \item[BAB 3 PERANCANGAN SISTEM] Membahas rancangan arsitektur \textit{end-to-end}, skema pengkabelan OpenCR 1.0, definisi protokol serial dua arah, mesin keadaan kendali servo, perancangan tabel PostgreSQL, serta alur autentikasi dan kontrol akses web.
+  \item[BAB 4 IMPLEMENTASI SISTEM] Memaparkan realisasi teknis pada firmware \texttt{dht11\_opencr.ino}, layanan bridge \texttt{jetson-opencr-telemetry.py}, endpoint API backend Next.js, konfigurasi layanan sistem, dan komponen antarmuka web pengguna.
+  \item[BAB 5 PENGUJIAN DAN ANALISIS] Menyajikan skenario verifikasi fungsional, pengujian parameter akuisisi sensor dan PWM servo, analisis ketahanan pipeline telemetri, serta analisis rancangan migrasi kontrol servo dan efisiensi protokol.
+  \item[BAB 6 PENUTUP] Berisi kesimpulan keseluruhan hasil implementasi sistem serta saran pengembangan lebih lanjut.
 \end{description}
 
 % ============================================================================
@@ -348,7 +351,7 @@ Laporan tugas akhir ini disusun dalam enam bab dengan sistematika sebagai beriku
 Beberapa karakteristik penting OpenCR 1.0 yang relevan terhadap perancangan sistem ini meliputi:
 \begin{enumerate}[leftmargin=1.8em]
   \item \textbf{Tegangan Referensi Logika dan ADC 3,3~V:} Berbeda dari papan Arduino Uno berbasis AVR 5~V, mikrokontroler STM32F746 beroperasi pada level tegangan 3,3~V. Khusus pada pin analog (\texttt{A0}--\texttt{A5}), tegangan input tidak boleh melebihi 3,3~V guna mencegah kerusakan pin ADC internal.
-  \item \textbf{Resolusi ADC 12-bit:} OpenCR mendukung konfigurasi \texttt{analogReadResolution(12)}, sehingga menghasilkan rentang kuantisasi nilai digital dari \texttt{0} hingga \texttt{4095} ($2^{12} - 1$) untuk rentang tegangan $0\text{--}3{,}3\text{ V}$, memberikan resolusi tegangan sekitar $0{,}806\text{ mV/step}$.
+  \item \textbf{Resolusi ADC 12-bit:} OpenCR mendukung konfigurasi \texttt{analogRead\-Resolution(12)}, sehingga menghasilkan rentang kuantisasi nilai digital dari \texttt{0} hingga \texttt{4095} ($2^{12} - 1$) untuk rentang tegangan $0\text{--}3{,}3\text{ V}$, memberikan resolusi tegangan sekitar $0{,}806\text{ mV/step}$.
   \item \textbf{Hardware Timer PWM (\texttt{drv\_pwm}):} Pin digital 9 pada header Arduino OpenCR terhubung ke kanal timer perangkat keras \texttt{TIM9\_CH2}. Melalui driver bawaan OpenCR \texttt{drv\_pwm.h}, frekuensi timer dapat ditetapkan tepat pada 50~Hz dan nilai \textit{duty cycle} diatur pada resolusi 16-bit (\texttt{0--65535}), menghasilkan presisi lebar pulsa sub-mikrodetik tanpa membebani CPU dengan interupsi perangkat lunak.
   \item \textbf{USB CDC Virtual COM Port:} Jalur \texttt{Serial} pada OpenCR memanfaatkan periferal USB FS CDC (\texttt{STMicroelectronics Virtual COM Port}), sehingga komunikasi ke host Linux tidak bergantung pada chip jembatan UART-USB eksternal dan mendukung transfer data asinkron berkecepatan tinggi.
 \end{enumerate}
@@ -407,7 +410,7 @@ Pada sudut tengah $\theta = 90^\circ$, lebar pulsa bernilai $1500\ \mu\text{s}$ 
 Untuk menjembatani data mikrokontroler ke antarmuka web modern, sistem menggunakan komponen perangkat lunak berikut:
 \begin{enumerate}[leftmargin=1.8em]
   \item \textbf{NDJSON (\textit{Newline-Delimited JSON}):} Format serialisasi teks di mana setiap baris yang diakhiri karakter baris baru (\texttt{\textbackslash n}) merupakan satu objek JSON valid yang berdiri sendiri. Format ini ideal untuk aliran serial mikrokontroler karena parser pada sistem penerima cukup membaca buffer hingga menemui delimiter \texttt{\textbackslash n} tanpa perlu menunggu seluruh dokumen selesai.
-  \item \textbf{NVIDIA Jetson Orin Nano sebagai \textit{Edge Bridge}:} Unit mikroprosesor ARM64 berbasis Linux Ubuntu yang terhubung langsung dengan OpenCR 1.0 melalui USB, menjalankan skrip Python berbasis layanan \texttt{systemd --user} untuk memisahkan pembacaan sensor dan server HTTP kontrol servo secara \textit{thread-safe}.
+  \item \textbf{NVIDIA Jetson Orin Nano sebagai \textit{Edge Bridge}:} Unit mikroprosesor ARM64 berbasis Linux Ubuntu yang terhubung langsung dengan OpenCR 1.0 melalui USB, menjalankan skrip Python berbasis layanan \texttt{systemd -{}-user} untuk memisahkan pembacaan sensor dan server HTTP kontrol servo secara \textit{thread-safe}.
   \item \textbf{Next.js 16 dan React 19:} Kerangka kerja aplikasi web \textit{full-stack} berbasis TypeScript yang menyediakan halaman SSR (\textit{Server-Side Rendering}), endpoint API Route di sisi server, serta komponen interaktif klien menggunakan pustaka antarmuka \texttt{@cloudflare/kumo} dan grafik \texttt{echarts}.
   \item \textbf{PostgreSQL 17:} Sistem manajemen basis data relasional yang menyimpan data deret waktu sensor (\texttt{env\_readings}), log kejadian gerakan (\texttt{pir\_events}), daftar akses pengguna (\texttt{allowed\_emails}, \texttt{users}), dan jejak audit kendali (\texttt{audit\_logs}).
   \item \textbf{Firebase Authentication dan Cloudflare Tunnel:} Firebase digunakan untuk memverifikasi identitas akun Google institusional (\texttt{@student.ub.ac.id}), sedangkan Cloudflare Tunnel dan Nginx mengekspos layanan portal web pada \texttt{https://mnm.gabrielseto.dev} tanpa perlu membuka port aplikasi Next.js secara langsung ke publik.
@@ -422,11 +425,10 @@ Untuk menjembatani data mikrokontroler ke antarmuka web modern, sistem menggunak
 
 Sistem pemantauan lingkungan dan kendali pan servo dirancang menggunakan arsitektur tiga lapis (\textit{three-tier architecture}) yang memisahkan tugas akuisisi/aktuasi waktu nyata pada mikrokontroler, agregasi/jembatan jaringan pada node tepi (\textit{edge node}), serta penyimpanan data, otorisasi, dan visualisasi interaktif pada server portal web. Alur keseluruhan arsitektur sistem diilustrasikan pada Gambar~\ref{fig:arsitektur_sistem}.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \resizebox{\textwidth}{!}{%
   \begin{tikzpicture}[
-    node distance=0.85cm and 0.95cm,
     box/.style={
       draw=navyblue,
       thick,
@@ -435,7 +437,7 @@ Sistem pemantauan lingkungan dan kendali pan servo dirancang menggunakan arsitek
       align=center,
       font=\small,
       minimum height=1.05cm,
-      inner sep=6pt
+      inner sep=7pt
     },
     subbox/.style={
       draw=slateborder,
@@ -443,34 +445,35 @@ Sistem pemantauan lingkungan dan kendali pan servo dirancang menggunakan arsitek
       fill=placeholderbg,
       align=center,
       font=\scriptsize,
-      inner sep=5pt
+      inner sep=6pt
     },
     arrow/.style={
-      -{Latex[length=2.2mm]},
+      -{Latex[length=2.3mm]},
       thick,
       color=navyblue
     },
     biarrow/.style={
-      {Latex[length=2.2mm]}-{Latex[length=2.2mm]},
+      {Latex[length=2.3mm]}-{Latex[length=2.3mm]},
       thick,
       color=accentblue
     }
   ]
     % Lapisan 1: Sensor & Servo
-    \node[subbox, text width=2.7cm] (sensors) {
+    \node[subbox, text width=2.8cm] (sensors) {
       \textbf{Sensor Fisik}\\
       DHT11 (Pin 4)\\
       LDR 3-Pin (A0)\\
       PIR (Pin 10)
     };
-    \node[subbox, below=0.55cm of sensors, text width=2.7cm] (servo) {
+    \node[subbox, below=0.6cm of sensors, text width=2.8cm] (servo) {
       \textbf{Aktuator Fisik}\\
       Mini Servo 3-Pin\\
       Pin 9 (\texttt{TIM9\_CH2})
     };
 
-    % Lapisan 2: OpenCR 1.0
-    \node[box, right=1.0cm of $(sensors)!0.5!(servo)$, text width=3.2cm, minimum height=2.45cm, fill=blue!4] (opencr) {
+    % Lapisan 2: OpenCR 1.0 (di sebelah kanan sisi timur sensor & servo)
+    \coordinate (midLeft) at ($(sensors.east)!0.5!(servo.east)$);
+    \node[box, at={($(midLeft)+(1.2cm,0)$)}, anchor=west, text width=3.4cm, minimum height=2.55cm, fill=blue!4] (opencr) {
       \textbf{ROBOTIS OpenCR 1.0}\\
       \scriptsize STM32F746ZGT6 @ 216MHz\\[4pt]
       \texttt{dht11\_opencr.ino}\\
@@ -479,7 +482,7 @@ Sistem pemantauan lingkungan dan kendali pan servo dirancang menggunakan arsitek
     };
 
     % Lapisan 3: Jetson Orin Nano
-    \node[box, right=1.35cm of opencr, text width=3.95cm, minimum height=2.65cm, fill=teal!5] (jetson) {
+    \node[box, right=2.9cm of opencr, text width=4.0cm, minimum height=2.7cm, fill=teal!5] (jetson) {
       \textbf{Jetson Orin Nano}\\
       \scriptsize \texttt{jetson-opencr-telemetry.py}\\[4pt]
       \texttt{SerialPortHolder} R/W\\
@@ -489,7 +492,7 @@ Sistem pemantauan lingkungan dan kendali pan servo dirancang menggunakan arsitek
     };
 
     % Lapisan 4: VPS (Next.js + PostgreSQL + Helper)
-    \node[box, below=1.45cm of jetson, text width=4.6cm, fill=placeholderbg] (vps) {
+    \node[box, below=1.85cm of jetson, text width=4.9cm, fill=placeholderbg] (vps) {
       \textbf{VPS Control Plane (\texttt{mnm.gabrielseto.dev})}\\
       \scriptsize Nginx \texttt{:3051} $\rightarrow$ Next.js 16 \texttt{:3052}\\
       API Ingest, Environment, Servo (\texttt{vpn-helper.sh})\\
@@ -497,7 +500,7 @@ Sistem pemantauan lingkungan dan kendali pan servo dirancang menggunakan arsitek
     };
 
     % Lapisan 5: Pengguna Web
-    \node[box, left=1.5cm of vps, text width=3.8cm, fill=white] (browser) {
+    \node[box, left=2.5cm of vps, text width=3.9cm, fill=white] (browser) {
       \textbf{Browser Pengguna}\\
       \scriptsize Mahasiswa \texttt{@student.ub.ac.id}\\
       Cloudflare Tunnel HTTPS\\
@@ -505,17 +508,19 @@ Sistem pemantauan lingkungan dan kendali pan servo dirancang menggunakan arsitek
       Log PIR \& Kontrol Servo
     };
 
-    % Koneksi
-    \draw[arrow] (sensors.east) -- (opencr.west |- sensors);
-    \draw[arrow] (opencr.west |- servo) -- (servo.east);
-    \draw[biarrow] (opencr.east) -- node[above, font=\scriptsize\ttfamily, align=center] {/dev/ttyACM0\\NDJSON + SERVO:*} (jetson.west);
+    % Koneksi Lapisan 1 <-> 2
+    \draw[arrow] (sensors.east) -- (opencr.west |- sensors.east);
+    \draw[arrow] (opencr.west |- servo.east) -- (servo.east);
+
+    % Koneksi Lapisan 2 <-> 3
+    \draw[biarrow] (opencr.east) -- node[above=3pt, font=\scriptsize\ttfamily, align=center] {/dev/ttyACM0\\NDJSON + SERVO:*} (jetson.west);
 
     % Jetson <-> VPS
-    \draw[arrow] ([xshift=-0.75cm]jetson.south) -- node[left, font=\scriptsize, align=right] {\texttt{POST /api/telemetry/ingest}\\Bearer Token} ([xshift=-0.75cm]vps.north);
-    \draw[arrow] ([xshift=0.75cm]vps.north) -- node[right, font=\scriptsize, align=left] {ZeroTier/LAN \texttt{:8765}\\ \texttt{GET /status}, \texttt{POST /move}} ([xshift=0.75cm]jetson.south);
+    \draw[arrow] ([xshift=-0.95cm]jetson.south) -- node[left=2pt, font=\scriptsize, align=right] {\texttt{POST /api/telemetry/ingest}\\Bearer Token} ([xshift=-0.95cm]vps.north);
+    \draw[arrow] ([xshift=0.95cm]vps.north) -- node[right=2pt, font=\scriptsize, align=left] {ZeroTier/LAN \texttt{:8765}\\\texttt{GET /status}, \texttt{POST /move}} ([xshift=0.95cm]jetson.south);
 
     % VPS <-> Browser
-    \draw[biarrow] (vps.west) -- node[above, font=\scriptsize] {HTTPS / JSON} (browser.east);
+    \draw[biarrow] (vps.west) -- node[above=3pt, font=\scriptsize] {HTTPS / JSON} (browser.east);
   \end{tikzpicture}%
   }
   \caption{Diagram arsitektur keseluruhan sistem OpenCR dan alur monitoring web}
@@ -532,29 +537,29 @@ Secara garis besar, aliran informasi terbagi menjadi dua jalur utama yang bertem
 
 Pemasangan sensor dan aktuator pada papan ROBOTIS OpenCR 1.0 dirancang dengan memperhatikan kompatibilitas level tegangan ADC 3,3~V serta ketersediaan kanal timer PWM perangkat keras. Rincian pemetaan pin tercantum pada Tabel~\ref{tab:pinout_opencr}, sedangkan skema pengkabelan disajikan pada Gambar~\ref{fig:wiring_opencr}.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \caption{Pemetaan pin perangkat keras pada ROBOTIS OpenCR 1.0}
   \label{tab:pinout_opencr}
   \small
-  \begin{tabularx}{\textwidth}{@{}llllX@{}}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{1.9cm}l>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Periferal} & \textbf{Pin OpenCR} & \textbf{Daya (VCC)} & \textbf{Ground} & \textbf{Keterangan Teknis} \\
+    \textbf{Periferal} & \textbf{Pin OpenCR} & \textbf{VCC} & \textbf{Ground} & \textbf{Keterangan Teknis} \\
     \midrule
-    Sensor DHT11 & Digital Pin \texttt{4} & \texttt{3.3V} / \texttt{5V} & \texttt{GND} & Protokol \textit{single-wire} 40-bit; direkomendasikan pull-up $4{,}7\text{k--}10\text{k}\Omega$ \\
+    Sensor DHT11 & Digital Pin \texttt{4} & \texttt{3.3V / 5V} & \texttt{GND} & Protokol \textit{single-wire} 40-bit; direkomendasikan pull-up $4{,}7\text{k--}10\text{k}\Omega$ \\
     Modul LDR 3-Pin & Analog Pin \texttt{A0} & \texttt{3.3V} (Wajib) & \texttt{GND} & ADC 12-bit (\texttt{0--4095}), batas maks input analog 3,3~V, \textit{active-low} \\
-    Sensor PIR & Digital Pin \texttt{10} & \texttt{5V} / \texttt{3.3V} & \texttt{GND} & Output logika 3,3~V (\textit{active-high}), dibaca dengan \textit{edge polling} \\
+    Sensor PIR & Digital Pin \texttt{10} & \texttt{5V / 3.3V} & \texttt{GND} & Output logika 3,3~V (\textit{active-high}), dibaca dengan \textit{edge polling} \\
     Mini Servo 3-Pin & Digital Pin \texttt{9} & \texttt{5V} & \texttt{GND} & Kanal \texttt{TIM9\_CH2} PWM 50~Hz, lebar pulsa $500\text{--}2500\ \mu\text{s}$ ($0^\circ\text{--}180^\circ$) \\
-    Host USB Bridge & Port USB Micro/FS & Daya papan & USB GND & CDC ACM (\texttt{0483:5740}), \texttt{115200 bps 8N1} ke Jetson Orin Nano \\
+    Host USB Bridge & Port USB FS & Daya papan & USB GND & CDC ACM (\texttt{0483:5740}), \texttt{115200 bps 8N1} ke Jetson Orin Nano \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \resizebox{\textwidth}{!}{%
   \begin{tikzpicture}[
-    node distance=0.6cm and 1.8cm,
     dev/.style={
       draw=navyblue,
       thick,
@@ -562,7 +567,7 @@ Pemasangan sensor dan aktuator pada papan ROBOTIS OpenCR 1.0 dirancang dengan me
       fill=placeholderbg,
       align=left,
       font=\scriptsize,
-      minimum width=3.6cm,
+      minimum width=3.8cm,
       inner sep=6pt
     },
     board/.style={
@@ -572,70 +577,68 @@ Pemasangan sensor dan aktuator pada papan ROBOTIS OpenCR 1.0 dirancang dengan me
       fill=blue!5,
       align=center,
       font=\small,
-      minimum width=4.4cm,
-      minimum height=6.4cm,
+      minimum width=4.6cm,
+      minimum height=7.2cm,
       inner sep=8pt
     },
-    sig/.style={-{Latex[length=2mm]}, thick, color=accentblue},
-    pwr/.style={thick, color=red!75!black},
-    gnd/.style={thick, color=black!75},
-    pwm/.style={-{Latex[length=2mm]}, thick, color=warmorange}
+    sig/.style={-{Latex[length=2.2mm]}, thick, color=accentblue},
+    pwm/.style={-{Latex[length=2.2mm]}, thick, color=warmorange}
   ]
     % Board OpenCR di tengah
     \node[board] (opencr) {
       \textbf{ROBOTIS OpenCR 1.0}\\[3pt]
       \scriptsize STM32F746ZGT6\\
-      \scriptsize Header Arduino\\[12pt]
-      \texttt{D4} $\bullet$ \hspace{1.4cm} $\bullet$ \texttt{3.3V}\\
-      \texttt{A0} $\bullet$ \hspace{1.4cm} $\bullet$ \texttt{5V}\\
-      \texttt{D10} $\bullet$ \hspace{1.3cm} $\bullet$ \texttt{GND}\\
-      \texttt{D9} $\bullet$ \hspace{1.4cm} \scriptsize(\texttt{TIM9\_CH2})\\[14pt]
+      \scriptsize Header Arduino\\[16pt]
+      \texttt{D4} $\bullet$ \hspace{1.6cm} $\bullet$ \texttt{3.3V}\\[8pt]
+      \texttt{A0} $\bullet$ \hspace{1.6cm} $\bullet$ \texttt{5V}\\[8pt]
+      \texttt{D10} $\bullet$ \hspace{1.5cm} $\bullet$ \texttt{GND}\\[8pt]
+      \texttt{D9} $\bullet$ \hspace{1.5cm} \scriptsize(\texttt{TIM9\_CH2})\\[18pt]
       \fbox{\scriptsize USB CDC (\texttt{0483:5740})}
     };
 
-    % Sensor & Servo di kiri
-    \node[dev, above left=0.3cm and 1.9cm of opencr.west, yshift=1.4cm] (dht) {
+    % Sensor & Servo di kiri dengan jarak horizontal & vertikal lega
+    \node[dev, anchor=east] (dht) at ($(opencr.west)+(-2.4cm, 2.55cm)$) {
       \textbf{DHT11 Module}\\
       VCC $\rightarrow$ 3.3V / 5V\\
       DATA $\rightarrow$ Digital Pin 4\\
       GND $\rightarrow$ GND
     };
-    \node[dev, below=0.45cm of dht] (ldr) {
+    \node[dev, anchor=east] (ldr) at ($(opencr.west)+(-2.4cm, 0.85cm)$) {
       \textbf{LDR 3-Pin Module}\\
       VCC $\rightarrow$ \textbf{3.3V} (batas ADC)\\
       AO $\rightarrow$ Analog Pin A0\\
       GND $\rightarrow$ GND
     };
-    \node[dev, below=0.45cm of ldr] (pir) {
+    \node[dev, anchor=east] (pir) at ($(opencr.west)+(-2.4cm, -0.85cm)$) {
       \textbf{PIR Motion Sensor}\\
       VCC $\rightarrow$ 5V (logika out 3.3V)\\
       OUT $\rightarrow$ Digital Pin 10\\
       GND $\rightarrow$ GND
     };
-    \node[dev, below=0.45cm of pir] (srv) {
+    \node[dev, anchor=east] (srv) at ($(opencr.west)+(-2.4cm, -2.55cm)$) {
       \textbf{Mini Servo 3-Pin}\\
       VCC (Merah) $\rightarrow$ 5V\\
       SIG (Kuning) $\rightarrow$ Digital Pin 9\\
       GND (Cokelat) $\rightarrow$ GND
     };
 
-    % Host Jetson di kanan
-    \node[dev, right=1.8cm of opencr, minimum width=3.5cm, align=center, fill=teal!6] (jetson) {
+    % Host Jetson di kanan dengan jarak 2.8cm
+    \node[dev, right=2.8cm of opencr, minimum width=3.8cm, align=center, fill=teal!6] (jetson) {
       \textbf{NVIDIA Jetson Orin Nano}\\
       Port USB (\texttt{/dev/ttyACM0})\\[4pt]
       \scriptsize Aturan udev \texttt{99-opencr.rules}\\
       \scriptsize Grup \texttt{dialout}, \texttt{MODE="0666"}
     };
 
-    % Garis sinyal
-    \draw[sig] (dht.east) -- node[above, font=\tiny] {DATA (4)} ([yshift=1.85cm]opencr.west);
-    \draw[sig] (ldr.east) -- node[above, font=\tiny] {AO (A0)} ([yshift=0.6cm]opencr.west);
-    \draw[sig] (pir.east) -- node[above, font=\tiny] {OUT (10)} ([yshift=-0.6cm]opencr.west);
-    \draw[pwm] ([yshift=-1.85cm]opencr.west) -- node[above, font=\tiny] {PWM 50Hz (9)} (srv.east);
+    % Garis sinyal sejajar rapi (tidak menabrak kotak)
+    \draw[sig] (dht.east) -- node[above=2pt, font=\scriptsize, fill=white, inner sep=1pt] {DATA (D4)} (opencr.west |- dht.east);
+    \draw[sig] (ldr.east) -- node[above=2pt, font=\scriptsize, fill=white, inner sep=1pt] {AO (A0)} (opencr.west |- ldr.east);
+    \draw[sig] (pir.east) -- node[above=2pt, font=\scriptsize, fill=white, inner sep=1pt] {OUT (D10)} (opencr.west |- pir.east);
+    \draw[pwm] (opencr.west |- srv.east) -- node[above=2pt, font=\scriptsize, fill=white, inner sep=1pt] {PWM 50Hz (D9)} (srv.east);
 
     % Garis USB ke Jetson
-    \draw[{Latex[length=2.2mm]}-{Latex[length=2.2mm]}, very thick, color=tealaccent]
-      (opencr.east) -- node[above, font=\scriptsize\ttfamily, align=center] {1 Kabel USB CDC\\115200 8N1} (jetson.west);
+    \draw[{Latex[length=2.3mm]}-{Latex[length=2.3mm]}, very thick, color=tealaccent]
+      (opencr.east) -- node[above=4pt, font=\scriptsize\ttfamily, align=center] {1 Kabel USB CDC\\115200 8N1} (jetson.west);
   \end{tikzpicture}%
   }
   \caption{Skema pengkabelan sensor DHT11, LDR, PIR, mini servo 3-pin, dan jalur USB pada OpenCR 1.0}
@@ -681,41 +684,41 @@ Firmware mendengarkan baris teks ASCII diakhiri \texttt{\textbackslash n} atau \
   \item \texttt{SERVO:STATUS} --- Meminta OpenCR melaporkan status posisi sudut, status PWM aktif, dan lebar pulsa terakhir.
 \end{itemize}
 
-Alur pertukaran pesan dua arah antara OpenCR 1.0, layanan \texttt{jetson-opencr-telemetry.py}, dan backend web diperlihatkan pada diagram urutan Gambar~\ref{fig:sequence_serial}.
+Alur pertukaran pesan dua arah antara OpenCR 1.0, layanan \path{jetson-opencr-telemetry.py}, dan backend web diperlihatkan pada diagram urutan Gambar~\ref{fig:sequence_serial}.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \resizebox{\textwidth}{!}{%
   \begin{tikzpicture}[
     font=\scriptsize,
-    actor/.style={draw=navyblue, thick, fill=blue!5, rounded corners=3pt, minimum width=2.4cm, minimum height=0.75cm, align=center},
+    actor/.style={draw=navyblue, thick, fill=blue!5, rounded corners=3pt, minimum width=2.8cm, minimum height=0.85cm, align=center},
     lifeline/.style={dashed, color=slateborder},
-    msg/.style={-{Latex[length=2mm]}, thick, color=navyblue},
-    rmsg/.style={-{Latex[length=2mm]}, thick, color=tealaccent},
-    cmsg/.style={-{Latex[length=2mm]}, thick, color=warmorange}
+    msg/.style={-{Latex[length=2.2mm]}, thick, color=navyblue},
+    rmsg/.style={-{Latex[length=2.2mm]}, thick, color=tealaccent},
+    cmsg/.style={-{Latex[length=2.2mm]}, thick, color=warmorange}
   ]
     \node[actor] (oc) {\textbf{OpenCR 1.0}\\(\texttt{/dev/ttyACM0})};
-    \node[actor, right=2.6cm of oc] (jt) {\textbf{Jetson Bridge}\\(\texttt{:8765} + Queue)};
-    \node[actor, right=2.6cm of jt] (wb) {\textbf{Portal Web}\\(Next.js + PG)};
+    \node[actor, right=4.0cm of oc] (jt) {\textbf{Jetson Bridge}\\(\texttt{:8765} + Queue)};
+    \node[actor, right=4.0cm of jt] (wb) {\textbf{Portal Web}\\(Next.js + PG)};
 
-    \draw[lifeline] (oc.south) -- ++(0,-6.8);
-    \draw[lifeline] (jt.south) -- ++(0,-6.8);
-    \draw[lifeline] (wb.south) -- ++(0,-6.8);
+    \draw[lifeline] (oc.south) -- ++(0,-8.1);
+    \draw[lifeline] (jt.south) -- ++(0,-8.1);
+    \draw[lifeline] (wb.south) -- ++(0,-8.1);
 
-    % y positions
-    \draw[msg] ($(oc.south)+(0,-0.6)$) -- node[above] {\texttt{{"type":"boot",...}}} ($(jt.south)+(0,-0.6)$);
-    \draw[cmsg] ($(jt.south)+(0,-1.2)$) -- node[above] {\texttt{SERVO:STATUS} / sinkron sudut} ($(oc.south)+(0,-1.2)$);
+    % y positions dengan spacing lega
+    \draw[msg] ($(oc.south)+(0,-0.65)$) -- node[above=2pt] {\texttt{\{"type":"boot",...\}}} ($(jt.south)+(0,-0.65)$);
+    \draw[cmsg] ($(jt.south)+(0,-1.35)$) -- node[above=2pt] {\texttt{SERVO:STATUS} / sinkron sudut} ($(oc.south)+(0,-1.35)$);
 
-    \draw[msg] ($(oc.south)+(0,-2.0)$) -- node[above] {\texttt{{"type":"env",...}} (tiap 2s)} ($(jt.south)+(0,-2.0)$);
-    \draw[rmsg] ($(jt.south)+(0,-2.7)$) -- node[above] {\texttt{POST /api/telemetry/ingest} (throttle 5s)} ($(wb.south)+(0,-2.7)$);
+    \draw[msg] ($(oc.south)+(0,-2.15)$) -- node[above=2pt] {\texttt{\{"type":"env",...\}} (tiap 2s)} ($(jt.south)+(0,-2.15)$);
+    \draw[rmsg] ($(jt.south)+(0,-2.95)$) -- node[above=2pt, align=center] {\texttt{POST /api/telemetry/ingest}\\(throttle 5s)} ($(wb.south)+(0,-2.95)$);
 
-    \draw[msg] ($(oc.south)+(0,-3.5)$) -- node[above] {\texttt{{"type":"pir","motion":true}} (instan)} ($(jt.south)+(0,-3.5)$);
-    \draw[rmsg] ($(jt.south)+(0,-4.1)$) -- node[above] {\texttt{urgent\_flush} ke \texttt{pir\_events}} ($(wb.south)+(0,-4.1)$);
+    \draw[msg] ($(oc.south)+(0,-3.85)$) -- node[above=2pt, align=center] {\texttt{\{"type":"pir","motion":true\}}\\(instan)} ($(jt.south)+(0,-3.85)$);
+    \draw[rmsg] ($(jt.south)+(0,-4.65)$) -- node[above=2pt] {\texttt{urgent\_flush} ke \texttt{pir\_events}} ($(wb.south)+(0,-4.65)$);
 
-    \draw[cmsg] ($(wb.south)+(0,-5.0)$) -- node[above] {\texttt{POST /move \{action:"left",step:15\}}} ($(jt.south)+(0,-5.0)$);
-    \draw[cmsg] ($(jt.south)+(0,-5.7)$) -- node[above] {\texttt{SERVO:SET:91..105} (tiap 50ms)} ($(oc.south)+(0,-5.7)$);
-    \draw[msg] ($(oc.south)+(0,-6.3)$) -- node[above] {\texttt{{"type":"servo","angle":105,...}}} ($(jt.south)+(0,-6.3)$);
-    \draw[cmsg] ($(jt.south)+(0,-6.9)$) -- node[above] {\texttt{SERVO:OFF} (tahan +0,75s)} ($(oc.south)+(0,-6.9)$);
+    \draw[cmsg] ($(wb.south)+(0,-5.55)$) -- node[above=2pt, align=center] {\texttt{POST /move}\\\texttt{\{action:"left", step:15\}}} ($(jt.south)+(0,-5.55)$);
+    \draw[cmsg] ($(jt.south)+(0,-6.35)$) -- node[above=2pt] {\texttt{SERVO:SET:91..105} (tiap 50ms)} ($(oc.south)+(0,-6.35)$);
+    \draw[msg] ($(oc.south)+(0,-7.05)$) -- node[above=2pt] {\texttt{\{"type":"servo","angle":105,...\}}} ($(jt.south)+(0,-7.05)$);
+    \draw[cmsg] ($(jt.south)+(0,-7.75)$) -- node[above=2pt] {\texttt{SERVO:OFF} (tahan +0,75s)} ($(oc.south)+(0,-7.75)$);
   \end{tikzpicture}%
   }
   \caption{Diagram urutan pertukaran pesan serial dua arah dan pipeline HTTP monitoring}
@@ -729,16 +732,15 @@ Apabila perintah posisi dikirim langsung dari sudut awal ke sudut target (misaln
   \item \textbf{Kecepatan Sudut Terkontrol ($20^\circ/\text{s}$):} Worker thread \texttt{opencr-servo-motion} mengirim perubahan $\pm 1^\circ$ setiap \texttt{PATROL\_TICK\_SEC = 0,05 s} ($50\text{ ms}$).
   \item \textbf{Pelepasan PWM Anti-Dengung (\texttt{HOLD\_SECONDS = 0,75 s}):} Setelah sudut aktual menyamai \texttt{targetAngle} pada mode manual (atau ketika patroli dimatikan), penjadwal \texttt{threading.Timer} menunggu $0{,}75\text{ detik}$ agar posisi mekanis benar-benar stabil sebelum mengirimkan perintah \texttt{SERVO:OFF}.
   \item \textbf{Mode Patroli Terstruktur:} Pada mode patroli, servo menyapu rentang $0^\circ \leftrightarrow 180^\circ$ secara bolak-balik dengan kecepatan $20^\circ/\text{s}$ dan melakukan jeda selama $1{,}0\text{ detik}$ (\texttt{PATROL\_PAUSE\_SEC}) setiap kali melewati titik perhentian kelipatan $30^\circ$ (\texttt{0, 30, 60, 90, 120, 150, 180}). Selama patroli aktif, perintah gerak manual ditolak dengan kode status HTTP \texttt{409 Conflict}.
-  \item \textbf{Persistensi dan Pemulihan Keadaan:} Posisi sudut terakhir (\texttt{angle}) dan status \texttt{patrol} disimpan secara atomik ke berkas \texttt{\textasciitilde/.local/state/opencr-servo-state.json}. Jika OpenCR mengalami reset daya dan mengirimkan pesan \texttt{boot}, controller otomatis menyinkronkan kembali posisi sudut terakhir atau melanjutkan mode patroli.
+  \item \textbf{Persistensi dan Pemulihan Keadaan:} Posisi sudut terakhir (\texttt{angle}) dan status \texttt{patrol} disimpan secara atomik ke berkas \path{~/.local/state/opencr-servo-state.json}. Jika OpenCR mengalami reset daya dan mengirimkan pesan \texttt{boot}, controller otomatis menyinkronkan kembali posisi sudut terakhir atau melanjutkan mode patroli.
 \end{itemize}
 
 Transisi keadaan sistem kendali servo ditunjukkan pada Gambar~\ref{fig:fsm_servo}.
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \resizebox{\textwidth}{!}{%
   \begin{tikzpicture}[
-    node distance=1.4cm and 2.2cm,
     state/.style={
       draw=navyblue,
       thick,
@@ -746,25 +748,25 @@ Transisi keadaan sistem kendali servo ditunjukkan pada Gambar~\ref{fig:fsm_servo
       fill=white,
       align=center,
       font=\scriptsize,
-      minimum width=3.1cm,
-      minimum height=1.1cm,
-      inner sep=5pt
+      minimum width=3.3cm,
+      minimum height=1.2cm,
+      inner sep=6pt
     },
-    trans/.style={-{Latex[length=2mm]}, thick, color=navyblue}
+    trans/.style={-{Latex[length=2.2mm]}, thick, color=navyblue}
   ]
     \node[state, fill=placeholderbg] (idle) {\textbf{IDLE / RELEASED}\\ \texttt{moving=false, patrol=false}\\ \texttt{pwm\_enabled=false}};
-    \node[state, right=2.8cm of idle, fill=blue!5] (manual) {\textbf{MANUAL\_MOVING}\\ Langkah $\pm 1^\circ$ / $50\text{ ms}$\\ ($20^\circ/\text{s}$ via \texttt{SERVO:SET})};
-    \node[state, below=1.6cm of manual, fill=orange!6] (hold) {\textbf{HOLD\_TIMER}\\ Tahan posisi target\\ Timer $0{,}75\text{ s}$ aktif};
-    \node[state, below=1.6cm of idle, fill=teal!6] (patrol) {\textbf{PATROL\_SWEEP}\\ Sapuan $0^\circ \leftrightarrow 180^\circ$\\ Kecepatan $20^\circ/\text{s}$};
-    \node[state, left=2.0cm of patrol, fill=yellow!8] (pause) {\textbf{PATROL\_PAUSE}\\ Jeda $1{,}0\text{ s}$ di\\ $\{0,30,\dots,180\}^\circ$};
+    \node[state, right=3.2cm of idle, fill=blue!5] (manual) {\textbf{MANUAL\_MOVING}\\ Langkah $\pm 1^\circ$ / $50\text{ ms}$\\ ($20^\circ/\text{s}$ via \texttt{SERVO:SET})};
+    \node[state, below=2.1cm of manual, fill=orange!6] (hold) {\textbf{HOLD\_TIMER}\\ Tahan posisi target\\ Timer $0{,}75\text{ s}$ aktif};
+    \node[state, below=2.1cm of idle, fill=teal!6] (patrol) {\textbf{PATROL\_SWEEP}\\ Sapuan $0^\circ \leftrightarrow 180^\circ$\\ Kecepatan $20^\circ/\text{s}$};
+    \node[state, left=2.9cm of patrol, fill=yellow!8] (pause) {\textbf{PATROL\_PAUSE}\\ Jeda $1{,}0\text{ s}$ di\\ $\{0,30,\dots,180\}^\circ$};
 
-    \draw[trans] (idle) -- node[above, font=\tiny, align=center] {\texttt{left/right/center/set}\\($\text{target} \neq \text{angle}$)} (manual);
-    \draw[trans] (manual) -- node[right, font=\tiny, align=center] {$\text{angle} == \text{target}$} (hold);
-    \draw[trans] (hold) -- node[above, font=\tiny, sloped] {Timeout $0{,}75\text{ s}$ $\rightarrow$ \texttt{SERVO:OFF}} (idle);
-    \draw[trans] (idle.south) to[bend right=15] node[left, font=\tiny] {\texttt{patrol\_on}} (patrol.north);
-    \draw[trans] (patrol.north) to[bend right=15] node[right, font=\tiny] {\texttt{patrol\_off}} (idle.south);
-    \draw[trans] (patrol) to[bend left=20] node[above, font=\tiny] {$\theta \in \{0,30,\dots,180\}$} (pause);
-    \draw[trans] (pause) to[bend left=20] node[below, font=\tiny] {Timer $1{,}0\text{ s}$ selesai} (patrol);
+    \draw[trans] (idle) -- node[above=3pt, font=\scriptsize, align=center] {\texttt{left/right/center/set}\\($\text{target} \neq \text{angle}$)} (manual);
+    \draw[trans] (manual) -- node[right=3pt, font=\scriptsize, align=center] {$\text{angle} == \text{target}$} (hold);
+    \draw[trans] (hold.north west) -- node[above=2pt, font=\scriptsize, sloped, fill=white, inner sep=1pt] {Timeout $0{,}75\text{ s}$ $\rightarrow$ \texttt{SERVO:OFF}} (idle.south east);
+    \draw[trans] ([xshift=-0.35cm]idle.south) -- node[left=3pt, font=\scriptsize] {\texttt{patrol\_on}} ([xshift=-0.35cm]patrol.north);
+    \draw[trans] ([xshift=0.35cm]patrol.north) -- node[right=3pt, font=\scriptsize] {\texttt{patrol\_off}} ([xshift=0.35cm]idle.south);
+    \draw[trans] (patrol.north west) to[bend right=28] node[above=5pt, font=\scriptsize] {$\theta \in \{0,30,\dots,180\}$} (pause.north east);
+    \draw[trans] (pause.south east) to[bend right=28] node[below=5pt, font=\scriptsize] {Timer $1{,}0\text{ s}$ selesai} (patrol.south west);
   \end{tikzpicture}%
   }
   \caption{Diagram mesin keadaan (\textit{state machine}) pengendali servo pada Jetson dan OpenCR}
@@ -775,12 +777,13 @@ Transisi keadaan sistem kendali servo ditunjukkan pada Gambar~\ref{fig:fsm_servo
 
 Basis data PostgreSQL (\texttt{mnmportal}) dirancang untuk menampung data otorisasi akses pengguna, deret waktu telemetri sensor OpenCR, peristiwa deteksi gerak PIR, dan jejak audit sistem. Lima tabel inti yang menopang alur monitoring web dan kendali OpenCR dijabarkan pada Tabel~\ref{tab:schema_pg}.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \caption{Ringkasan struktur tabel inti basis data PostgreSQL \texttt{mnmportal}}
   \label{tab:schema_pg}
   \small
-  \begin{tabularx}{\textwidth}{@{}llX@{}}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}l>{\raggedright\arraybackslash}l>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{Nama Tabel} & \textbf{Primary Key} & \textbf{Kolom Utama dan Fungsi} \\
     \midrule
@@ -814,7 +817,7 @@ Firmware mikrokontroler diimplementasikan pada berkas tunggal \path{opencr/dht11
 
 Fungsi \texttt{readDht11()} mengimplementasikan komunikasi \textit{single-wire} 40-bit secara langsung melalui fungsi pembantu \texttt{waitForLevel()} berbasis \texttt{micros()} yang dilengkapi batas waktu (\textit{timeout}) deterministik agar mikrokontroler tidak pernah terjebak dalam \textit{infinite loop} jika kabel sensor terlepas. Hasil pembacaan diklasifikasikan melalui \texttt{enum class DhtStatus} (mencakup \texttt{OK}, enam status timeout spesifik tahapan pulsa, \texttt{CHECKSUM\_ERROR}, dan \texttt{EMPTY\_DATA}). Pada sisi sensor cahaya, \texttt{readLdr()} melakukan satu pembacaan buangan (\textit{dummy read}) lalu merata-ratakan 16 sampel ADC 12-bit dengan jeda $50\ \mu\text{s}$ antar sampel sebelum menghitung nilai tegangan dan \texttt{light\_pct} terbalik (\texttt{LDR\_ACTIVE\_LOW = true}). Sementara itu, pembacaan PIR di dalam \texttt{loop()} dilakukan setiap iterasi tanpa jeda \textit{blocking}. Cuplikan logika utama pada \texttt{loop()} ditampilkan pada Kode~\ref{lst:opencr_loop}.
 
-\begin{lstlisting}[language=C++,caption={Cuplikan siklus utama dan kendali PWM servo pada \texttt{dht11\_opencr.ino}},label={lst:opencr_loop}]
+\begin{lstlisting}[language=C++,float=htbp,caption={[Siklus utama dan kendali PWM servo pada \texttt{dht11\_opencr.ino}]{Cuplikan siklus utama dan kendali PWM servo pada \texttt{dht11\_opencr.ino}}},label={lst:opencr_loop}]
 static uint16_t servoAngleToPulseUs(uint8_t angle) {
   if (angle > 180) angle = 180;
   return static_cast<uint16_t>(
@@ -861,19 +864,20 @@ Pada tahap \texttt{setup()}, pin 9 dikonfigurasi dengan \texttt{drv\_pwm\_set\_f
 \section{Implementasi Layanan Bridge pada Jetson Orin Nano}
 
 Pada sistem operasi Linux Jetson Orin Nano, perangkat OpenCR 1.0 dikenali oleh driver kernel \path{cdc_acm} pada \path{/dev/ttyACM0} serta jalur persisten \path{/dev/serial/by-id/usb-ROBOTIS_OpenCR_Virtual_ComPort_in_FS_Mode_FFFFFFFEFFFF-if00}. Untuk mencegah layanan sistem seperti \texttt{ModemManager} mengganggu port serial dan memastikan izin akses pengguna \texttt{usr1}, diterapkan aturan udev \path{jetson/udev/99-opencr.rules}:
-\begin{lstlisting}[caption={Aturan udev untuk perangkat OpenCR 1.0 (\texttt{99-opencr.rules})},label={lst:udev_opencr}]
-SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ENV{ID_MM_DEVICE_IGNORE}="1", GROUP="dialout", MODE="0666"
+\begin{lstlisting}[caption={[Aturan udev untuk perangkat OpenCR 1.0]{Aturan udev untuk perangkat OpenCR 1.0 (\texttt{99-opencr.rules})}},label={lst:udev_opencr}]
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740",
+  ENV{ID_MM_DEVICE_IGNORE}="1", GROUP="dialout", MODE="0666"
 \end{lstlisting}
 
-Skrip \texttt{jetson/scripts/jetson-opencr-telemetry.py} dijalankan terus-menerus sebagai layanan user systemd (\texttt{jetson-opencr-telemetry.service}) dengan prioritas penjadwalan tinggi (\texttt{Nice=-10}, \texttt{CPUWeight=8000}). Fitur teknis kunci dalam implementasi skrip ini meliputi:
+Skrip \path{jetson/scripts/jetson-opencr-telemetry.py} dijalankan terus-menerus sebagai layanan user systemd (\path{jetson-opencr-telemetry.service}) dengan prioritas penjadwalan tinggi (\texttt{Nice=-10}, \texttt{CPUWeight=8000}). Fitur teknis kunci dalam implementasi skrip ini meliputi:
 \begin{enumerate}[leftmargin=1.8em]
   \item \textbf{Pembukaan Port Tanpa Sinyal Reset DTR (\texttt{HUPCL} dinonaktifkan):} Fungsi \texttt{open\_serial()} mengatur struktur \texttt{termios} secara langsung dalam mode mentah (\textit{raw} 115200 8N1) dengan menonaktifkan bit \texttt{HUPCL} serta mengaktifkan \texttt{CLOCAL}, sehingga OpenCR tidak mengalami reset tak terduga saat port dibuka atau ditutup.
   \item \textbf{Akses Baca-Tulis Terpadu (\texttt{SerialPortHolder}):} Satu file descriptor \texttt{fd} dibagikan secara aman antar-thread memakai \texttt{threading.Lock()}. Loop utama membaca byte menggunakan \texttt{select.select()} berbatas waktu $0{,}5\text{ s}$, sedangkan thread HTTP maupun thread gerak servo memanggil \texttt{write\_line()} melalui objek pengaman yang sama.
-  \item \textbf{Pemisahan Jenis Event dan Ketahanan Jaringan:} Pesan \texttt{env} dari OpenCR dibatasi pencatatannya minimal setiap \texttt{ENV\_MIN\_INTERVAL\_SEC = 5} detik, sedangkan pesan \texttt{pir} langsung menyalakan penanda \texttt{urgent\_flush = True} agar segera dikirim ke VPS. Semua event masuk ke \texttt{collections.deque(maxlen=2000)} dan dikirim dalam batch maksimal 100 event menggunakan \textit{exponential backoff} ($2\text{ s} \rightarrow 4\text{ s} \rightarrow \dots \rightarrow 30\text{ s}$) apabila koneksi HTTP mengalami kegagalan sementara.
+  \item \textbf{Pemisahan Jenis Event dan Ketahanan Jaringan:} Pesan \texttt{env} dari OpenCR dibatasi pencatatannya minimal setiap \texttt{ENV\_\-MIN\_\-INTERVAL\_\-SEC = 5} detik, sedangkan pesan \texttt{pir} langsung menyalakan penanda \texttt{urgent\_flush = True} agar segera dikirim ke VPS. Semua event masuk ke \texttt{collections.deque(maxlen=2000)} dan dikirim dalam batch maksimal 100 event menggunakan \textit{exponential backoff} ($2\text{ s} \rightarrow 4\text{ s} \rightarrow \dots \rightarrow 30\text{ s}$) apabila koneksi HTTP mengalami kegagalan sementara.
   \item \textbf{Servo HTTP Bridge (Port \texttt{8765}):} Server \texttt{ThreadingHTTPServer} mengekspos endpoint \texttt{GET /health}, \texttt{GET /status}, dan \texttt{POST /move} yang dilindungi validasi subnet pengirim (hanya \texttt{127.0.0.1}, \texttt{192.168.194.x}, dan \texttt{192.168.1.x}) serta pencocokan konstan (\texttt{hmac.compare\_digest}) terhadap Bearer Token.
 \end{enumerate}
 
-\reportfigure{07_jetson_telemetry_service.png}{Status layanan \texttt{jetson-opencr-telemetry.service} dan keluaran endpoint HTTP \texttt{:8765/status} pada Jetson Orin Nano}{Lampirkan tangkapan layar terminal Jetson yang menampilkan perintah \texttt{systemctl --user status jetson-opencr-telemetry} beserta contoh respons JSON \texttt{curl} ke endpoint \texttt{http://127.0.0.1:8765/status}.}{fig:jetson_terminal}
+\reportfigure{07_jetson_telemetry_service.png}{Status layanan \texttt{jetson-opencr-telemetry.service} dan keluaran endpoint HTTP \texttt{:8765/status} pada Jetson Orin Nano}{Lampirkan tangkapan layar terminal Jetson yang menampilkan perintah \texttt{systemctl -{}-user status jetson-opencr-telemetry} beserta contoh respons JSON \texttt{curl} ke endpoint \texttt{http://127.0.0.1:8765/status}.}{fig:jetson_terminal}
 
 \section{Implementasi Backend Web Portal dan PostgreSQL}
 
@@ -883,11 +887,11 @@ Portal web \texttt{mnm-portal} dibangun di atas Next.js 16 yang berjalan pada \t
 
 Endpoint ini memvalidasi token autentikasi Bearer menggunakan perbandingan \textit{timing-safe} (\texttt{timingSafeEqualString}), kemudian memvalidasi struktur JSON masukan (baik satu objek maupun array \texttt{events} hingga 200 item) menggunakan skema Zod (\texttt{EnvEventSchema} dan \texttt{PirEventSchema}). Seluruh penyimpanan dijalankan dalam satu transaksi basis data (\texttt{withTransaction}) untuk memasukkan data ke tabel \texttt{env\_readings} dan \texttt{pir\_events}.
 
-\subsection{Endpoint Agregasi Lingkungan dan Grid Heatmap (\texorpdfstring{\texttt{GET /api/environment}}{GET /api/environment})}
+\subsection{Endpoint Agregasi \& Heatmap (\texorpdfstring{\texttt{GET /api/environment}}{GET /api/environment})}
 
 Endpoint ini melayani seluruh kueri dashboard setelah memeriksa sesi pengguna via \texttt{requireAuthorizedUser()}. Parameter rentang waktu (\texttt{range}) dipetakan ke interval agregasi adaptif sesuai Tabel~\ref{tab:env_buckets}.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \caption{Pemetaan rentang waktu dan ukuran bucket agregasi pada \texttt{/api/environment}}
   \label{tab:env_buckets}
@@ -908,7 +912,7 @@ Endpoint ini melayani seluruh kueri dashboard setelah memeriksa sesi pengguna vi
 
 Ketika parameter \texttt{grid} (\texttt{1m}, \texttt{5m}, \texttt{15m}, \texttt{30m}, \texttt{1h}, \texttt{6h}, \texttt{1d}) dan offset zona waktu klien (\texttt{tzOffsetMin}) diberikan, PostgreSQL menghitung batas sel sejajar waktu lokal pengguna menggunakan ekspresi SQL seperti pada Kode~\ref{lst:sql_heatmap}. Nilai suhu, kelembapan, dan cahaya diagregasi menggunakan rata-rata periode (\texttt{AVG}), sedangkan untuk sensor PIR dihitung total kejadian gerakan (\texttt{COUNT(*) FILTER (WHERE motion = TRUE)}). Selain itu, endpoint menghitung durasi aktif PIR dengan membandingkan timestamp \textit{event} \texttt{Clear} berikutnya terhadap \textit{event} \texttt{Motion}, serta mendukung parameter \texttt{?format=csv} untuk mengunduh hingga 10.000 baris log terbaru.
 
-\begin{lstlisting}[language=SQL,caption={Kueri SQL agregasi Grid Heatmap pada \texttt{src/app/api/environment/route.ts}},label={lst:sql_heatmap}]
+\begin{lstlisting}[language=SQL,float=htbp,caption={[Kueri SQL agregasi Grid Heatmap pada \texttt{environment/route.ts}]{Kueri SQL agregasi Grid Heatmap pada \texttt{src/app/api/environment/route.ts}}},label={lst:sql_heatmap}]
 -- Agregasi nilai rata-rata suhu, kelembapan, dan cahaya per sel grid
 SELECT
   ((FLOOR((EXTRACT(EPOCH FROM recorded_at) + $3) / $2) * $2 - $3) * 1000)::bigint::text AS bucket_ms,
@@ -934,7 +938,7 @@ ORDER BY 1 ASC;
 
 \subsection{Endpoint Kendali Pan Servo (\texorpdfstring{\texttt{GET/POST /api/cctv/servo}}{GET/POST /api/cctv/servo})}
 
-Endpoint ini memvalidasi aksi kendali (\texttt{left}, \texttt{right}, \texttt{center}, \texttt{set}, \path{patrol_on}, \path{patrol_off}) serta sudut opsional ($0\text{--}180$) dengan skema Zod. Eksekusi diteruskan oleh pustaka \path{cctv-helper.ts} menggunakan perintah \path{sudo /usr/local/sbin/vpn-helper.sh cctv-servo-status} atau \path{cctv-servo-move} (yang diizinkan secara terbatas melalui \path{/etc/sudoers.d/mnm-portal}), yang selanjutnya memanggil API HTTP Jetson pada port \texttt{8765}. Setiap aksi perubahan posisi atau mode patroli langsung dicatat ke tabel \path{audit_logs}.
+Endpoint ini memvalidasi aksi kendali (\texttt{left}, \texttt{right}, \texttt{center}, \texttt{set}, \path{patrol_on}, \path{patrol_off}) serta sudut opsional ($0\text{--}180$) dengan skema Zod. Eksekusi diteruskan oleh pustaka \path{cctv-helper.ts} menggunakan perintah \texttt{sudo} \path{/usr/local/sbin/vpn-helper.sh} \texttt{cctv-servo-status} atau \texttt{cctv-servo-move} (yang diizinkan secara terbatas melalui \path{/etc/sudoers.d/mnm-portal}), yang selanjutnya memanggil API HTTP Jetson pada port \texttt{8765}. Setiap aksi perubahan posisi atau mode patroli langsung dicatat ke tabel \path{audit_logs}.
 
 \section{Implementasi Antarmuka Pengguna Web}
 
@@ -947,7 +951,7 @@ Antarmuka web dibangun menggunakan komponen \texttt{@cloudflare/kumo} dengan duk
   \item \textbf{Panel Kontrol Pan Servo (\texttt{cctv-panel.tsx}):} Menyediakan umpan visual kamera ruangan bersama panel \textbf{Pan Servo (OpenCR Pin 9)} di sisi kanan. Pengguna dapat memantau indikator posisi sudut real-time (bilah posisi linier $180^\circ \leftrightarrow 0^\circ$), memilih ukuran langkah (\texttt{5° Fine}, \texttt{15° Std}, \texttt{30° Wide}), menekan tombol \textbf{Left / Center / Right}, memilih preset sudut cepat (\texttt{0°, 45°, 90°, 135°, 180°}), maupun mengaktifkan \textbf{Patrol Mode}. Ketika servo sedang bergerak, antarmuka otomatis melakukan \textit{polling} status setiap $750\text{ ms}$ (mode manual) atau $1200\text{ ms}$ (mode patroli).
   \reportfigure{03_servo_control_ui.png}{Panel kendali Pan Servo (OpenCR Pin 9) beserta tampilan pemantauan visual kamera pada portal web}{Lampirkan tangkapan layar tab pertama (\textit{Camera, Archives \& Control}) yang memperlihatkan umpan kamera dan panel kontrol Pan Servo OpenCR Pin 9.}{fig:ui_servo}
 
-  \item \textbf{Environment Dashboard (\texttt{environment-panel.tsx} \& \texttt{environment-heatmap.tsx}):} Melakukan pembaruan data otomatis setiap 5 detik dan menyajikan:
+  \item \textbf{Environment Dashboard} (\path{environment-panel.tsx} dan \path{environment-heatmap.tsx}): Melakukan pembaruan data otomatis setiap 5 detik dan menyajikan:
   \begin{itemize}
     \item \textit{Status Strip}: Indikator lencana \textit{Streaming (Live)} (jika sampel terbaru $\le 30\text{ detik}$) atau \textit{Stale}, status terkini PIR (\textit{Motion Detected} / \textit{Clear}), pemilih rentang (\texttt{15m}--\texttt{30d}), tombol \textit{Refresh}, dan tombol unduh \textbf{CSV}.
     \item \textit{4 Kartu KPI}: Suhu ($^\circ\text{C}$), Kelembapan (\%), Intensitas Cahaya (\%) lengkap dengan nilai tegangan dan raw ADC LDR, serta total pemicuan PIR.
@@ -974,12 +978,13 @@ Bab ini memaparkan rancangan verifikasi fungsional, analisis parameter teknis im
 
 Pengujian pada sisi perangkat keras dan firmware \texttt{dht11\_opencr.ino} berfokus pada kebenaran pembacaan masing-masing sensor, stabilitas pewaktuan non-blokir pada \texttt{loop()}, serta ketepatan keluaran sinyal PWM pada Pin 9. Ringkasan parameter terverifikasi dari kode dan skenario pengujian fungsional disajikan pada Tabel~\ref{tab:uji_opencr}.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \caption{Spesifikasi parameter terimplementasi dan skenario pengujian pada OpenCR 1.0}
   \label{tab:uji_opencr}
   \small
-  \begin{tabularx}{\textwidth}{@{}p{2.7cm}p{4.3cm}X@{}}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{Subsistem} & \textbf{Parameter Kode Terimplementasi} & \textbf{Skenario Uji \& Kriteria Verifikasi} \\
     \midrule
@@ -999,12 +1004,13 @@ Berdasarkan penelaahan kode \texttt{readDht11()}, durasi maksimum sebuah transak
 
 Sebelumnya, kendali servo pan ditempatkan pada pin \texttt{GPIO18} Raspberry Pi 5 melalui layanan terpisah \texttt{rpi-servo-api.service}, sedangkan sensor lingkungan dan kamera berada pada node Jetson--OpenCR. Penyatuan kendali mini servo ke OpenCR Pin 9 di atas satu port USB CDC menghasilkan beberapa keunggulan arsitektural yang terangkum dalam Tabel~\ref{tab:migrasi_servo}.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \caption{Perbandingan arsitektur kendali servo sebelum dan sesudah integrasi pada OpenCR 1.0}
   \label{tab:migrasi_servo}
   \small
-  \begin{tabularx}{\textwidth}{@{}p{3.2cm}p{4.6cm}X@{}}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{Aspek Evaluasi} & \textbf{Arsitektur Lama (Pi GPIO18)} & \textbf{Arsitektur Terpadu (Jetson + OpenCR Pin 9)} \\
     \midrule
@@ -1017,18 +1023,19 @@ Sebelumnya, kendali servo pan ditempatkan pada pin \texttt{GPIO18} Raspberry Pi 
   \end{tabularx}
 \end{table}
 
-Pemasangan aturan udev \texttt{ENV\{ID\_MM\_DEVICE\_IGNORE\}="1"} pada \texttt{99-opencr.rules} sekaligus penonaktifan flag \texttt{termios.HUPCL} memegang peran krusial pada keandalan USB CDC Linux. Tanpa pengabaian oleh \texttt{ModemManager}, port \texttt{/dev/ttyACM0} yang baru terhubung dapat diklaim sementara dan dikirimkan perintah AT modem sehingga merusak aliran NDJSON, sedangkan flag \texttt{HUPCL} aktif berisiko memicu reset papan setiap kali koneksi serial ditutup.
+Pemasangan aturan udev \texttt{ENV\{ID\_\-MM\_\-DEVICE\_\-IGNORE\}="1"} pada \texttt{99-opencr.rules} sekaligus penonaktifan flag \texttt{termios.HUPCL} memegang peran krusial pada keandalan USB CDC Linux. Tanpa pengabaian oleh \texttt{ModemManager}, port \texttt{/dev/ttyACM0} yang baru terhubung dapat diklaim sementara dan dikirimkan perintah AT modem sehingga merusak aliran NDJSON, sedangkan flag \texttt{HUPCL} aktif berisiko memicu reset papan setiap kali koneksi serial ditutup.
 
 \section{Verifikasi Pipeline Telemetri, Basis Data, dan Antarmuka Web}
 
 Skenario verifikasi alur ujung-ke-ujung dari Jetson hingga antarmuka pengguna web pada \texttt{mnm.gabrielseto.dev} dirangkum pada Tabel~\ref{tab:uji_web}.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \caption{Skenario pengujian pipeline data, basis data, dan antarmuka monitoring web}
   \label{tab:uji_web}
   \small
-  \begin{tabularx}{\textwidth}{@{}p{2.9cm}p{5.2cm}X@{}}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{4.5cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{Komponen Uji} & \textbf{Langkah Pengujian} & \textbf{Perilaku Sistem yang Diverifikasi} \\
     \midrule
@@ -1111,21 +1118,22 @@ Tim Pengembang Mikro26, \textit{Repositori Sistem Telemetri OpenCR, Jembatan Jet
 \appendix
 \chapter{DAFTAR BERKAS SUMBER KODE TERKAIT}
 
-Berikut adalah daftar berkas utama pada repositori \texttt{github.com/private4920/mikro26} yang berkaitan dengan implementasi perangkat keras OpenCR 1.0, layanan bridge pada Jetson Orin Nano, dan portal web monitoring \texttt{mnm.gabrielseto.dev}.
+Berikut adalah daftar berkas utama pada repositori \path{github.com/private4920/mikro26} yang berkaitan dengan implementasi perangkat keras OpenCR 1.0, layanan bridge pada Jetson Orin Nano, dan portal web monitoring \texttt{mnm.gabrielseto.dev}.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \caption{Inventaris berkas implementasi OpenCR dan alur web monitoring}
   \label{tab:lampiran_files}
-  \footnotesize
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.6cm}>{\raggedright\arraybackslash}X@{}}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.06}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.2cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{Jalur Berkas pada Repositori} & \textbf{Fungsi Utama} \\
     \midrule
     \path{opencr/dht11_opencr/dht11_opencr.ino} & Firmware OpenCR 1.0 untuk akuisisi DHT11, LDR, PIR, kendali PWM mini servo Pin 9, dan protokol NDJSON + \texttt{SERVO:*}. \\
     \path{jetson/udev/99-opencr.rules} & Aturan udev Linux agar \texttt{ModemManager} mengabaikan OpenCR (\texttt{0483:5740}) dan menetapkan izin grup \texttt{dialout}. \\
     \path{jetson/scripts/jetson-opencr-telemetry.py} & Layanan tunggal pembaca stream USB CDC, buffer/retry ke VPS, serta Servo HTTP API pada port \texttt{8765}. \\
-    \path{jetson/systemd/jetson-opencr-telemetry.service} & Unit layanan \texttt{systemd --user} untuk menjalankan skrip bridge Jetson secara persisten. \\
+    \path{jetson/systemd/jetson-opencr-telemetry.service} & Unit layanan \texttt{systemd -{}-user} untuk menjalankan skrip bridge Jetson secara persisten. \\
     \path{jetson/env-templates/mnm-telemetry.env.example} & Templat variabel lingkungan untuk konfigurasi serial OpenCR, interval flush, dan token autentikasi. \\
     \path{mnm-portal/schema.sql} & Skema DDL PostgreSQL 17 (\path{allowed_emails}, \path{users}, \path{env_readings}, \path{pir_events}, \path{audit_logs}). \\
     \path{mnm-portal/src/app/api/telemetry/ingest/route.ts} & API penerima batch telemetri \texttt{env} dan \texttt{pir} dari Jetson Orin Nano. \\
