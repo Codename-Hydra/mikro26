@@ -106,6 +106,116 @@ print(json.dumps({"clients": clients}))
 PY
 }
 
+run_zt_probe() {
+  local probe_mode="$1"
+  ZT_NETS=$(zerotier-cli listnetworks -j 2>/dev/null || echo "[]")
+  export ZT_NETS PROBE_MODE="$probe_mode"
+  if [[ "$probe_mode" == "exit" ]]; then
+    DNSMASQ_STATE=$(systemctl is-active dnsmasq || true)
+    CF_STATE=$(systemctl is-active cloudflared || true)
+    export DNSMASQ_STATE CF_STATE
+  fi
+  python3 - <<'EPROBE'
+import ipaddress, json, os, re, subprocess
+
+probe_mode = os.environ.get("PROBE_MODE", "exit")
+try:
+    zt_nets = json.loads(os.environ.get("ZT_NETS", "[]"))
+except Exception:
+    zt_nets = []
+
+exit_gw = None
+exit_iface = None
+fallback_iface = None
+for n in zt_nets:
+    if not isinstance(n, dict):
+        continue
+    iface = str(n.get("portDeviceName") or "").strip()
+    valid_iface = iface if (iface and re.match(r"^[A-Za-z0-9_.-]+$", iface)) else None
+    if valid_iface and not fallback_iface:
+        fallback_iface = valid_iface
+    if not n.get("allowDefault"):
+        continue
+    if valid_iface and not exit_iface:
+        exit_iface = valid_iface
+    for r in n.get("routes", []) or []:
+        if isinstance(r, dict) and r.get("target") == "0.0.0.0/0" and r.get("via"):
+            candidate_ip = str(r["via"]).strip()
+            try:
+                ip_obj = ipaddress.ip_address(candidate_ip)
+                if ip_obj.version == 4:
+                    exit_gw = candidate_ip
+                    if valid_iface:
+                        exit_iface = valid_iface
+                    break
+            except ValueError:
+                continue
+    if exit_gw:
+        break
+
+if probe_mode == "raspi":
+    if not exit_gw:
+        exit_gw = os.environ.get("RASPI_HOST", "192.168.194.50").strip() or "192.168.194.50"
+    if not exit_iface:
+        exit_iface = fallback_iface
+
+reachable = False
+latency_ms = None
+error_msg = None
+if exit_gw:
+    cmd = ["ping", "-n"]
+    if probe_mode == "raspi":
+        cmd.extend(["-c", "2", "-i", "0.2", "-W", "1"])
+    else:
+        cmd.extend(["-c", "1", "-W", "1"])
+    if exit_iface:
+        cmd.extend(["-I", exit_iface])
+    cmd.append(exit_gw)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=4)
+        if proc.returncode == 0:
+            reachable = True
+            avg_match = re.search(r"(?:rtt|round-trip)\s+min/avg/max(?:/[a-z]+)?\s*=\s*[0-9.]+/([0-9.]+)/", proc.stdout)
+            if avg_match:
+                latency_ms = round(float(avg_match.group(1)), 1)
+            else:
+                m = re.search(r"time=([0-9.]+)\s*ms", proc.stdout)
+                if m:
+                    latency_ms = round(float(m.group(1)), 1)
+        else:
+            stderr_clean = (proc.stderr or proc.stdout or "").strip().splitlines()
+            error_msg = (stderr_clean[-1] if stderr_clean else "ICMP timeout")[:160]
+    except subprocess.TimeoutExpired:
+        reachable = False
+        error_msg = "ICMP probe timed out"
+    except Exception as exc:
+        reachable = False
+        error_msg = str(exc)[:160]
+else:
+    error_msg = "No target gateway configured"
+
+if probe_mode == "raspi":
+    print(json.dumps({
+        "targetIp": exit_gw,
+        "interface": exit_iface,
+        "reachable": reachable,
+        "latencyMs": latency_ms,
+        "error": error_msg,
+    }))
+else:
+    dnsmasq_state = (os.environ.get("DNSMASQ_STATE") or "unknown").strip() or "unknown"
+    cf_state = (os.environ.get("CF_STATE") or "unknown").strip() or "unknown"
+    print(json.dumps({
+        "exitGatewayIp": exit_gw,
+        "exitInterface": exit_iface,
+        "exitNodeReachable": reachable,
+        "exitNodeLatencyMs": latency_ms,
+        "dnsmasqService": dnsmasq_state,
+        "cloudflaredService": cf_state,
+    }))
+EPROBE
+}
+
 case "$CMD" in
   create)
     validate_cn "$ARG"
@@ -265,72 +375,10 @@ print(json.dumps({"inode": cur_inode, "offset": new_offset, "hasMore": has_more,
 PY
     ;;
   exit-probe)
-    ZT_NETS=$(zerotier-cli listnetworks -j 2>/dev/null || echo "[]")
-    DNSMASQ_STATE=$(systemctl is-active dnsmasq || true)
-    CF_STATE=$(systemctl is-active cloudflared || true)
-    export ZT_NETS DNSMASQ_STATE CF_STATE
-    python3 - <<'EPROBE'
-import ipaddress, json, os, re, subprocess
-
-try:
-    zt_nets = json.loads(os.environ.get("ZT_NETS", "[]"))
-except Exception:
-    zt_nets = []
-
-exit_gw = None
-exit_iface = None
-for n in zt_nets:
-    if not isinstance(n, dict):
-        continue
-    if not n.get("allowDefault"):
-        continue
-    iface = str(n.get("portDeviceName") or "").strip()
-    if iface and re.match(r"^[A-Za-z0-9_.-]+$", iface) and not exit_iface:
-        exit_iface = iface
-    for r in n.get("routes", []) or []:
-        if isinstance(r, dict) and r.get("target") == "0.0.0.0/0" and r.get("via"):
-            candidate_ip = str(r["via"]).strip()
-            try:
-                ip_obj = ipaddress.ip_address(candidate_ip)
-                if ip_obj.version == 4:
-                    exit_gw = candidate_ip
-                    if iface and re.match(r"^[A-Za-z0-9_.-]+$", iface):
-                        exit_iface = iface
-                    break
-            except ValueError:
-                continue
-    if exit_gw:
-        break
-
-reachable = False
-latency_ms = None
-if exit_gw:
-    cmd = ["ping", "-n", "-c", "1", "-W", "1"]
-    if exit_iface:
-        cmd.extend(["-I", exit_iface])
-    cmd.append(exit_gw)
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
-        if proc.returncode == 0:
-            reachable = True
-            m = re.search(r"time=([0-9.]+)\s*ms", proc.stdout)
-            if m:
-                latency_ms = round(float(m.group(1)), 1)
-    except Exception:
-        reachable = False
-
-dnsmasq_state = (os.environ.get("DNSMASQ_STATE") or "unknown").strip() or "unknown"
-cf_state = (os.environ.get("CF_STATE") or "unknown").strip() or "unknown"
-
-print(json.dumps({
-    "exitGatewayIp": exit_gw,
-    "exitInterface": exit_iface,
-    "exitNodeReachable": reachable,
-    "exitNodeLatencyMs": latency_ms,
-    "dnsmasqService": dnsmasq_state,
-    "cloudflaredService": cf_state,
-}))
-EPROBE
+    run_zt_probe "exit"
+    ;;
+  raspi-probe)
+    run_zt_probe "raspi"
     ;;
   status)
     OVPN_STATE=$(systemctl is-active openvpn-server@server || true)

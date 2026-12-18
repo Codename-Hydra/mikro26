@@ -121,8 +121,20 @@ export interface ExitProbeResult {
   cloudflaredService: string;
 }
 
+export interface RaspiProbeResult {
+  targetIp: string | null;
+  interface: string | null;
+  reachable: boolean;
+  latencyMs: number | null;
+  error: string | null;
+}
+
 export async function getExitNodeProbe(): Promise<ExitProbeResult> {
   return runHelper<ExitProbeResult>(["exit-probe"]);
+}
+
+export async function getRaspiProbe(): Promise<RaspiProbeResult> {
+  return runHelper<RaspiProbeResult>(["raspi-probe"]);
 }
 
 

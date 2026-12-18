@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Badge, Button, cn, useKumoToastManager } from "@cloudflare/kumo";
 import {
   MoonIcon,
+  PulseIcon,
   ShieldCheckIcon,
   SignOutIcon,
   SunIcon,
@@ -91,6 +92,18 @@ export function PortalShell({
                   <KeyIcon size={15} />
                   My VPN Configs
                 </Link>
+                <Link
+                  href="/uptime"
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors no-underline",
+                    pathname.startsWith("/uptime")
+                      ? "bg-kumo-tint text-kumo-strong"
+                      : "text-kumo-subtle hover:bg-kumo-tint/60 hover:text-kumo-default"
+                  )}
+                >
+                  <PulseIcon size={15} />
+                  Raspi Uptime
+                </Link>
                 {user.role === "admin" && (
                   <Link
                     href="/admin"
@@ -142,7 +155,7 @@ export function PortalShell({
           </div>
         </div>
 
-        {user.status === "authorized" && user.role === "admin" && (
+        {user.status === "authorized" && (
           <div className="flex sm:hidden items-center gap-2 border-t border-kumo-hairline px-4 py-2">
             <Link
               href="/dashboard"
@@ -156,16 +169,29 @@ export function PortalShell({
               My VPN Configs
             </Link>
             <Link
-              href="/admin"
+              href="/uptime"
               className={cn(
                 "flex-1 text-center rounded-md px-2.5 py-1.5 text-xs font-medium no-underline",
-                pathname.startsWith("/admin")
+                pathname.startsWith("/uptime")
                   ? "bg-kumo-tint text-kumo-strong"
                   : "text-kumo-subtle"
               )}
             >
-              Admin Console
+              Raspi Uptime
             </Link>
+            {user.role === "admin" && (
+              <Link
+                href="/admin"
+                className={cn(
+                  "flex-1 text-center rounded-md px-2.5 py-1.5 text-xs font-medium no-underline",
+                  pathname.startsWith("/admin")
+                    ? "bg-kumo-tint text-kumo-strong"
+                    : "text-kumo-subtle"
+                )}
+              >
+                Admin Console
+              </Link>
+            )}
           </div>
         )}
       </header>

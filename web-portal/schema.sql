@@ -579,5 +579,41 @@ ALTER TABLE ONLY public.vpn_sessions
 
 
 --
+-- Name: raspi_uptime_checks; Type: TABLE; Schema: public; Owner: vpnportal
+--
+
+CREATE TABLE public.raspi_uptime_checks (
+    id bigint NOT NULL,
+    checked_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_up boolean NOT NULL,
+    latency_ms real,
+    target_ip text,
+    error text
+);
+
+
+ALTER TABLE public.raspi_uptime_checks OWNER TO vpnportal;
+
+CREATE SEQUENCE public.raspi_uptime_checks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.raspi_uptime_checks_id_seq OWNER TO vpnportal;
+
+ALTER SEQUENCE public.raspi_uptime_checks_id_seq OWNED BY public.raspi_uptime_checks.id;
+
+ALTER TABLE ONLY public.raspi_uptime_checks ALTER COLUMN id SET DEFAULT nextval('public.raspi_uptime_checks_id_seq'::regclass);
+
+ALTER TABLE ONLY public.raspi_uptime_checks
+    ADD CONSTRAINT raspi_uptime_checks_pkey PRIMARY KEY (id);
+
+CREATE INDEX idx_raspi_uptime_checks_time ON public.raspi_uptime_checks USING btree (checked_at DESC);
+
+
+--
 -- PostgreSQL database dump complete
 --

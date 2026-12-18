@@ -7,6 +7,7 @@ export async function register() {
 
   const { ensureSchema } = await import("./lib/db");
   const { syncDnsQueries } = await import("./lib/dns-sync");
+  const { probeAndRecordRaspiUptime } = await import("./lib/raspi-uptime");
   const {
     checkVpnConnectivity,
     getZeroTierExitPublicIp,
@@ -19,6 +20,7 @@ export async function register() {
 
   getZeroTierExitPublicIp().catch(() => undefined);
   checkVpnConnectivity(true).catch(() => undefined);
+  probeAndRecordRaspiUptime().catch(() => undefined);
 
   setInterval(() => {
     syncVpnTraffic(true)
@@ -26,4 +28,8 @@ export async function register() {
       .catch(() => undefined);
     checkVpnConnectivity(true).catch(() => undefined);
   }, 15_000);
+
+  setInterval(() => {
+    probeAndRecordRaspiUptime().catch(() => undefined);
+  }, 10_000);
 }

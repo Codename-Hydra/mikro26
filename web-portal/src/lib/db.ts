@@ -151,6 +151,18 @@ CREATE TABLE IF NOT EXISTS dns_ingest_state (
   byte_offset BIGINT NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS raspi_uptime_checks (
+  id BIGSERIAL PRIMARY KEY,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  is_up BOOLEAN NOT NULL,
+  latency_ms REAL,
+  target_ip TEXT,
+  error TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_raspi_uptime_checks_time
+  ON raspi_uptime_checks (checked_at DESC);
 `;
 
 export async function ensureSchema(): Promise<void> {
