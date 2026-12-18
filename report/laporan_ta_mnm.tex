@@ -248,8 +248,11 @@ Pada sisi mikrokontroler, OpenCR 1.0 membaca tiga jenis sensor secara simultan, 
 
 Pada sisi mikroprosesor, layanan \texttt{jetson-opencr-telemetry.py} memegang port serial secara eksklusif dan \textit{thread-safe}, melakukan \textit{throttling} data lingkungan per 5~detik, meneruskan perubahan status PIR secara instan ke endpoint \texttt{/api/telemetry/ingest} dengan penyangga antrean hingga 2.000 \textit{event} dan mekanisme \textit{exponential backoff}, serta mengekspos Servo HTTP Bridge pada port 8765 dengan interpolasi gerak halus $20^\circ/\text{s}$, mode patroli otomatis $0^\circ \leftrightarrow 180^\circ$, dan pelepasan PWM otomatis setelah 0,75~detik untuk mencegah dengung motor. Pada sisi portal web, sistem menerapkan autentikasi institusional \texttt{@student.ub.ac.id} berbasis Firebase Google Sign-In dan daftar putih (\textit{whitelist}) PostgreSQL, menyediakan kontrol pan servo interaktif, kartu KPI real-time, grafik deret waktu, \textit{Grid Heatmap} dengan durasi sel yang dapat dipilih (\texttt{1m} hingga \texttt{1d}), log peristiwa PIR, pencatatan \textit{audit log}, serta ekspor data CSV.
 
-\vspace{0.5cm}
+\vspace{0.45cm}
 \noindent\textbf{Kata Kunci:} OpenCR 1.0, STM32F746ZGT6, DHT11, LDR, PIR, Mini Servo PWM, USB CDC NDJSON, Telemetry Pipeline, Next.js, PostgreSQL, Grid Heatmap.
+
+\vspace{0.25cm}
+\noindent\textbf{DOI:} \url{https://doi.org/10.5281/zenodo.25384939}
 
 \tableofcontents
 \clearpage
