@@ -241,18 +241,24 @@ Tim Penyusun
 
 \chapter*{ABSTRAK}
 \addcontentsline{toc}{chapter}{ABSTRAK}
+\vspace*{-12pt}
 
+\begin{spacing}{1.14}
 Kebutuhan akan sistem pemantauan lingkungan ruangan sekaligus kendali aktuator jarak jauh menuntut arsitektur tertanam yang andal, efisien dalam penggunaan jalur komunikasi, dan terintegrasi langsung dengan antarmuka web modern. Proyek tugas akhir ini merancang dan mengimplementasikan sistem telemetri lingkungan dan kendali pan servo tiga pin berbasis papan mikrokontroler \textbf{ROBOTIS OpenCR 1.0} (\texttt{STM32F746ZGT6} @ 216~MHz) yang terhubung ke unit pemroses \textbf{NVIDIA Jetson Orin Nano} dan portal web \textbf{Next.js 16} dengan basis data \textbf{PostgreSQL 17} pada domain \texttt{mnm.gabrielseto.dev}.
 
 Pada sisi mikrokontroler, OpenCR 1.0 membaca tiga jenis sensor secara simultan, yakni sensor suhu dan kelembapan \textbf{DHT11} pada pin digital 4 menggunakan protokol \textit{single-wire} 40-bit lengkap dengan validasi \textit{checksum}, sensor intensitas cahaya \textbf{LDR 3-pin} pada pin analog \texttt{A0} menggunakan resolusi ADC 12-bit (\texttt{0--4095}) dan 16 kali \textit{oversampling}, serta sensor gerak \textbf{PIR} pada pin digital 10 melalui metode \textit{fast edge polling} pada setiap siklus \textit{loop}. Pada saat yang bersamaan, OpenCR 1.0 mengendalikan mini servo 3-pin pada pin digital 9 (\texttt{TIM9\_CH2}) menggunakan sinyal PWM 50~Hz dengan lebar pulsa 500--2500~$\mu$s untuk rentang sudut $0^\circ$--$180^\circ$. Seluruh pertukaran data telemetri (\textit{Newline-Delimited JSON} untuk \texttt{env}, \texttt{pir}, \texttt{boot}, dan \texttt{servo}) serta perintah kendali servo (\texttt{SERVO:SET:<sudut>}, \texttt{SERVO:OFF}, \texttt{SERVO:STATUS}) berjalan secara dua arah melalui satu port USB CDC (\texttt{/dev/ttyACM0}) pada \textit{baud rate} 115200~bps.
 
 Pada sisi mikroprosesor, layanan \texttt{jetson-opencr-telemetry.py} memegang port serial secara eksklusif dan \textit{thread-safe}, melakukan \textit{throttling} data lingkungan per 5~detik, meneruskan perubahan status PIR secara instan ke endpoint \texttt{/api/telemetry/ingest} dengan penyangga antrean hingga 2.000 \textit{event} dan mekanisme \textit{exponential backoff}, serta mengekspos Servo HTTP Bridge pada port 8765 dengan interpolasi gerak halus $20^\circ/\text{s}$, mode patroli otomatis $0^\circ \leftrightarrow 180^\circ$, dan pelepasan PWM otomatis setelah 0,75~detik untuk mencegah dengung motor. Pada sisi portal web, sistem menerapkan autentikasi institusional \texttt{@student.ub.ac.id} berbasis Firebase Google Sign-In dan daftar putih (\textit{whitelist}) PostgreSQL, menyediakan kontrol pan servo interaktif, kartu KPI real-time, grafik deret waktu, \textit{Grid Heatmap} dengan durasi sel yang dapat dipilih (\texttt{1m} hingga \texttt{1d}), log peristiwa PIR, pencatatan \textit{audit log}, serta ekspor data CSV.
 
-\vspace{0.45cm}
+\vspace{0.25cm}
 \noindent\textbf{Kata Kunci:} OpenCR 1.0, STM32F746ZGT6, DHT11, LDR, PIR, Mini Servo PWM, USB CDC NDJSON, Telemetry Pipeline, Next.js, PostgreSQL, Grid Heatmap.
 
-\vspace{0.25cm}
+\vspace{0.15cm}
 \noindent\textbf{DOI:} \url{https://doi.org/10.5281/zenodo.25384939}
+
+\vspace{0.12cm}
+\noindent\textbf{Video Penjelasan:} \url{https://drive.google.com/drive/folders/18Kz47NuKlL6433hytdvzzQcITw_Tbg2o?usp=sharing}
+\end{spacing}
 
 \tableofcontents
 \clearpage
@@ -1152,5 +1158,11 @@ Berikut adalah daftar berkas utama pada repositori \path{github.com/private4920/
     \bottomrule
   \end{tabularx}
 \end{table}
+
+\vspace{0.4cm}
+\noindent Video penjelasan sistem dapat diakses melalui tautan Google Drive berikut:
+
+\vspace{0.15cm}
+\noindent\textbf{Video Penjelasan:} \url{https://drive.google.com/drive/folders/18Kz47NuKlL6433hytdvzzQcITw_Tbg2o?usp=sharing}
 
 \end{document}

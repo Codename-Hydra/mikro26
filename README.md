@@ -46,6 +46,7 @@ flowchart LR
 | [`mobile-app/`](mobile-app/) | Android React Native (Expo) app for CCTV live feed, continuous archive playback, date/time jump, and OpenCR Pin 9 Left/Right/Patrol pan controls |
 | [`opencr/`](opencr/) | ROBOTIS OpenCR 1.0 Arduino firmware ([`dht11_opencr.ino`](opencr/dht11_opencr/dht11_opencr.ino)) reading DHT11 (`pin 4`), LDR (`A0`), edge-polled PIR (`pin 10`), and driving 3-pin mini servo (`pin 9`) over shared 115200 baud USB CDC |
 | [`raspberry-pi/`](raspberry-pi/) | Production Python/Bash scripts (`/usr/local/sbin/*`), systemd units, `sysctl`, firewall (`rules.v4` incl. LAN `:1935` DNAT), `logrotate`, and `/boot/firmware/config.txt` |
+| [`report/`](report/) | Final report LaTeX source ([`laporan_ta_mnm.tex`](report/laporan_ta_mnm.tex)) and compiled PDF ([`laporan_ta_mnm.pdf`](report/laporan_ta_mnm.pdf)), including the explanation video link ([Google Drive](https://drive.google.com/drive/folders/18Kz47NuKlL6433hytdvzzQcITw_Tbg2o?usp=sharing)) |
 | [`vps/`](vps/) | Production VPS scripts (`cctv-s3.py`, `vpn-helper.sh`, routing scripts), systemd units/timers, `mediamtx.yml`, sanitized `nginx`/`openvpn`/`dnsmasq` configs, and `.env` templates |
 | [`web-portal/`](web-portal/) | Next.js 16 TypeScript web portal (`/opt/vpn-portal`) source code + PostgreSQL `schema.sql` (`npm` / `.env` / secrets excluded) |
 
