@@ -156,22 +156,22 @@ export function PortalShell({
         </div>
 
         {user.status === "authorized" && (
-          <div className="flex sm:hidden items-center gap-2 border-t border-kumo-hairline px-4 py-2">
+          <div className="flex sm:hidden items-center gap-1.5 border-t border-kumo-hairline px-3 py-2">
             <Link
               href="/dashboard"
               className={cn(
-                "flex-1 text-center rounded-md px-2.5 py-1.5 text-xs font-medium no-underline",
+                "flex-1 min-w-0 truncate text-center rounded-md px-2 py-1.5 text-xs font-medium no-underline",
                 pathname === "/dashboard"
                   ? "bg-kumo-tint text-kumo-strong"
                   : "text-kumo-subtle"
               )}
             >
-              My VPN Configs
+              VPN Configs
             </Link>
             <Link
               href="/uptime"
               className={cn(
-                "flex-1 text-center rounded-md px-2.5 py-1.5 text-xs font-medium no-underline",
+                "flex-1 min-w-0 truncate text-center rounded-md px-2 py-1.5 text-xs font-medium no-underline",
                 pathname.startsWith("/uptime")
                   ? "bg-kumo-tint text-kumo-strong"
                   : "text-kumo-subtle"
@@ -183,20 +183,20 @@ export function PortalShell({
               <Link
                 href="/admin"
                 className={cn(
-                  "flex-1 text-center rounded-md px-2.5 py-1.5 text-xs font-medium no-underline",
+                  "flex-1 min-w-0 truncate text-center rounded-md px-2 py-1.5 text-xs font-medium no-underline",
                   pathname.startsWith("/admin")
                     ? "bg-kumo-tint text-kumo-strong"
                     : "text-kumo-subtle"
                 )}
               >
-                Admin Console
+                Admin
               </Link>
             )}
           </div>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 min-w-0 px-4 py-6 sm:py-8 sm:px-6 lg:px-8 overflow-x-clip">
         {children}
       </main>
     </div>

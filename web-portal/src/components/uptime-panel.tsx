@@ -88,7 +88,7 @@ function formatRangeSpanStart(range: UptimeRange): string {
 }
 
 function barColorClass(status: BucketStatus, selected: boolean): string {
-  const ring = selected ? " ring-2 ring-kumo-strong ring-offset-1 ring-offset-kumo-base scale-y-105" : "";
+  const ring = selected ? " ring-1 ring-inset ring-kumo-strong brightness-110" : "";
   switch (status) {
     case "operational":
       return `bg-emerald-500 hover:bg-emerald-400${ring}`;
@@ -280,11 +280,23 @@ export function UptimePanel({ user }: { user: AuthUser }) {
     return `${diffSec}s ago`;
   }, [report?.current.lastCheckedAt, nowMs]);
 
+  const selectBucketFromPointer = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!report || report.buckets.length === 0) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = Math.max(0, Math.min(0.999999, (e.clientX - rect.left) / rect.width));
+      const idx = Math.floor(ratio * report.buckets.length);
+      setHoveredIdx(idx);
+    },
+    [report]
+  );
+
   const hero = heroBannerClasses(report?.current.status ?? "unknown");
 
   return (
     <PortalShell user={user}>
-      <div className="space-y-6">
+      <div className="space-y-5 sm:space-y-6 min-w-0">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-kumo-strong">
@@ -442,10 +454,10 @@ export function UptimePanel({ user }: { user: AuthUser }) {
         </Grid>
 
         {/* Statuspage Uptime Timeline Bars */}
-        <LayerCard>
-          <LayerCard.Secondary className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <PulseIcon size={17} className="text-kumo-brand" />
+        <LayerCard className="overflow-hidden">
+          <LayerCard.Secondary className="flex flex-col gap-3 px-4 py-3.5 sm:px-6 sm:py-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <PulseIcon size={17} className="text-kumo-brand shrink-0" />
               <span className="text-sm font-semibold text-kumo-strong">
                 Uptime History ({report?.rangeLabel ?? "24 Hours"})
               </span>
@@ -471,36 +483,47 @@ export function UptimePanel({ user }: { user: AuthUser }) {
               )}
             </div>
 
-            <Tabs
-              variant="segmented"
-              size="sm"
-              value={range}
-              onValueChange={(v) => setRange(v as UptimeRange)}
-              tabs={RANGE_TABS}
-            />
+            <div className="max-w-full overflow-x-auto">
+              <Tabs
+                variant="segmented"
+                size="sm"
+                value={range}
+                onValueChange={(v) => setRange(v as UptimeRange)}
+                tabs={RANGE_TABS}
+              />
+            </div>
           </LayerCard.Secondary>
 
-          <LayerCard.Primary className="p-5 space-y-4">
+          <LayerCard.Primary className="p-3.5 sm:p-5 space-y-4">
             {loading && !report ? (
               <div className="py-10 text-center text-sm text-kumo-subtle">
                 Loading status timeline...
               </div>
             ) : report ? (
               <>
-                <div className="rounded-lg border border-kumo-hairline bg-kumo-base p-4 space-y-3">
-                  <div className="flex items-center justify-between text-xs text-kumo-subtle">
-                    <span className="font-medium text-kumo-strong">
+                <div className="rounded-lg border border-kumo-hairline bg-kumo-base p-3 sm:p-4 space-y-3 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-kumo-subtle">
+                    <span className="font-medium text-kumo-strong truncate">
                       Raspberry Pi ZeroTier Exit Node ({report.current.targetIp || "192.168.194.50"})
                     </span>
-                    <span className="font-mono">
+                    <span className="font-mono shrink-0">
                       {rangeTotals.upChecks} / {rangeTotals.totalChecks} checks UP
                     </span>
                   </div>
 
                   {/* Typical Statuspage vertical segmented status bars */}
                   <div
-                    className="flex h-11 sm:h-12 w-full items-stretch gap-[2px] sm:gap-[3px]"
+                    className="grid h-10 sm:h-12 w-full items-stretch gap-px sm:gap-[3px] overflow-hidden touch-pan-y select-none"
+                    style={{
+                      gridTemplateColumns: `repeat(${Math.max(1, report.buckets.length)}, minmax(0, 1fr))`,
+                    }}
                     onMouseLeave={() => setHoveredIdx(null)}
+                    onPointerDown={selectBucketFromPointer}
+                    onPointerMove={(e) => {
+                      if (e.pointerType === "mouse" || e.buttons > 0) {
+                        selectBucketFromPointer(e);
+                      }
+                    }}
                   >
                     {report.buckets.map((bucket, idx) => (
                       <button
@@ -510,7 +533,7 @@ export function UptimePanel({ user }: { user: AuthUser }) {
                         onMouseEnter={() => setHoveredIdx(idx)}
                         onFocus={() => setHoveredIdx(idx)}
                         onClick={() => setHoveredIdx(idx)}
-                        className={`h-full flex-1 min-w-[2px] rounded-[2px] transition-all focus:outline-none ${barColorClass(
+                        className={`block h-full w-full min-w-0 appearance-none border-0 p-0 rounded-[1px] sm:rounded-[2px] transition-colors focus:outline-none ${barColorClass(
                           bucket.status,
                           hoveredIdx === idx
                         )}`}
@@ -520,13 +543,13 @@ export function UptimePanel({ user }: { user: AuthUser }) {
 
                   {/* Timeline axis footer */}
                   <div className="flex items-center justify-between gap-2 text-[11px] text-kumo-subtle">
-                    <span>{formatRangeSpanStart(report.range)}</span>
+                    <span className="truncate">{formatRangeSpanStart(report.range)}</span>
                     <span className="hidden sm:inline border-t border-dashed border-kumo-hairline flex-1 mx-2" />
-                    <span className="font-medium text-kumo-default">
+                    <span className="font-medium text-kumo-default shrink-0">
                       {formatPct(rangeTotals.uptimePct)} uptime
                     </span>
                     <span className="hidden sm:inline border-t border-dashed border-kumo-hairline flex-1 mx-2" />
-                    <span>Now</span>
+                    <span className="shrink-0">Now</span>
                   </div>
                 </div>
 
@@ -590,36 +613,40 @@ export function UptimePanel({ user }: { user: AuthUser }) {
         </LayerCard>
 
         {/* Latency & Availability Chart */}
-        <LayerCard>
-          <LayerCard.Secondary className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <ChartLineUpIcon size={17} className="text-kumo-brand" />
-              <span className="text-sm font-semibold text-kumo-strong">
+        <LayerCard className="overflow-hidden">
+          <LayerCard.Secondary className="flex flex-col gap-2 px-4 py-3.5 sm:px-6 sm:py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 min-w-0">
+              <ChartLineUpIcon size={17} className="text-kumo-brand shrink-0" />
+              <span className="text-sm font-semibold text-kumo-strong truncate">
                 Gateway Latency &amp; Availability ({report?.rangeLabel ?? "24 Hours"})
               </span>
             </div>
-            <Tabs
-              variant="segmented"
-              size="sm"
-              value={chartMetric}
-              onValueChange={(v) => setChartMetric(v as "latency" | "availability")}
-              tabs={[
-                { value: "latency", label: "Latency (ms)" },
-                { value: "availability", label: "Availability (%)" },
-              ]}
-            />
-          </LayerCard.Secondary>
-          <LayerCard.Primary className="p-5">
-            {chartSeries.length > 0 ? (
-              <TimeseriesChart
-                echarts={echarts}
-                isDarkMode={mode === "dark"}
-                data={chartSeries}
-                gradient
-                height={280}
-                xAxisName="Time"
-                yAxisName={chartMetric === "latency" ? "RTT (ms)" : "Uptime (%)"}
+            <div className="max-w-full overflow-x-auto">
+              <Tabs
+                variant="segmented"
+                size="sm"
+                value={chartMetric}
+                onValueChange={(v) => setChartMetric(v as "latency" | "availability")}
+                tabs={[
+                  { value: "latency", label: "Latency (ms)" },
+                  { value: "availability", label: "Availability (%)" },
+                ]}
               />
+            </div>
+          </LayerCard.Secondary>
+          <LayerCard.Primary className="p-3.5 sm:p-5">
+            {chartSeries.length > 0 ? (
+              <div className="w-full min-w-0 overflow-hidden">
+                <TimeseriesChart
+                  echarts={echarts}
+                  isDarkMode={mode === "dark"}
+                  data={chartSeries}
+                  gradient
+                  height={280}
+                  xAxisName="Time"
+                  yAxisName={chartMetric === "latency" ? "RTT (ms)" : "Uptime (%)"}
+                />
+              </div>
             ) : (
               <div className="py-12 text-center text-sm text-kumo-subtle">
                 Collecting initial 10-second probes... Chart populates automatically.
@@ -630,7 +657,7 @@ export function UptimePanel({ user }: { user: AuthUser }) {
 
         {/* Downtime Incidents History */}
         <LayerCard className="overflow-hidden">
-          <LayerCard.Secondary className="flex items-center justify-between px-6 py-4">
+          <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6 sm:py-4">
             <div className="flex items-center gap-2">
               <WarningCircleIcon size={17} className="text-kumo-brand" />
               <span className="text-sm font-semibold text-kumo-strong">
